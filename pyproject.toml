@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "song2daw"
-version = "0.2.0"
+version = "0.3.0"
 description = "Turn an AI-generated song into stems, clean MIDI and an editable SoundCraft session that Claude can produce over MCP"
 readme = "README.md"
 license = { text = "MIT" }

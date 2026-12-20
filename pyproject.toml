@@ -3,8 +3,8 @@ requires = ["setuptools>=61,<70"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "suno2daw"
-version = "0.2.0"
+name = "song2daw"
+version = "0.3.0"
 description = "Turn an AI-generated song into stems, clean MIDI and an editable SoundCraft session that Claude can produce over MCP"
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,13 +25,13 @@ all = ["basic-pitch[onnx]>=0.4", "demucs>=4.0", "imageio-ffmpeg>=0.5"]
 dev = ["pytest>=7"]
 
 [project.scripts]
-suno2daw = "suno2daw.cli:main"
+song2daw = "song2daw.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-suno2daw = ["templates/*"]
+song2daw = ["templates/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

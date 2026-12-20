@@ -37,8 +37,8 @@ def test_synthetic_benchmark(tmp_path):
 
 
 # Full pipeline from one mixed file, Demucs included. Needs Demucs and its model download (~80 MB):
-#     SUNO2DAW_FROM_MIX=1 SOUNDCRAFT_CLI=... pytest tests/test_benchmark.py
-@pytest.mark.skipif(not os.environ.get("SUNO2DAW_FROM_MIX"), reason="set SUNO2DAW_FROM_MIX=1 (needs Demucs)")
+#     SONG2DAW_FROM_MIX=1 SOUNDCRAFT_CLI=... pytest tests/test_benchmark.py
+@pytest.mark.skipif(not os.environ.get("SONG2DAW_FROM_MIX"), reason="set SONG2DAW_FROM_MIX=1 (needs Demucs)")
 def test_synthetic_benchmark_from_mix(tmp_path):
     pytest.importorskip("demucs")
     bench = Path(__file__).resolve().parents[1] / "bench" / "synthetic.py"

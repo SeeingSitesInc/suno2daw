@@ -2,7 +2,7 @@
 
 Each call runs ``soundcraft-cli`` once on a saved session: open, run commands, save back. SoundCraft's
 undo history lives in its process, so every edit first copies the session to
-``.suno2daw-backups/`` beside it, and ``undo`` restores the newest copy.
+``.song2daw-backups/`` beside it, and ``undo`` restores the newest copy.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ MAC_APP_CLI = "/Applications/SoundCraft.app/Contents/MacOS/soundcraft-cli"
 def find_cli(explicit: str | None = None) -> str:
     """soundcraft-cli: the given path, $SOUNDCRAFT_CLI, PATH, then the copy inside SoundCraft.app."""
     candidates = [explicit, os.environ.get("SOUNDCRAFT_CLI"), shutil.which("soundcraft-cli"),
-                  "/opt/suno2daw/bin/soundcraft-cli", str(Path.home() / ".suno2daw/bin/soundcraft-cli"),
+                  "/opt/song2daw/bin/soundcraft-cli", str(Path.home() / ".song2daw/bin/soundcraft-cli"),
                   MAC_APP_CLI, str(Path.home() / "Applications/SoundCraft.app/Contents/MacOS/soundcraft-cli")]
     for c in candidates:
         if c and Path(c).is_file():
@@ -80,15 +80,19 @@ def notes(session: str | Path, track: str, cli: str | None = None) -> list[dict]
 
 def _backups(session: Path) -> list[Path]:
     """This session's backups, oldest first (their names sort in the order they were made)."""
-    folder = session.parent / ".suno2daw-backups"
-    return sorted(folder.glob(f"{session.stem}-*.scraft")) if folder.is_dir() else []
+    found = []
+    for name in (".song2daw-backups", ".suno2daw-backups"):  # the second from before the rename
+        folder = session.parent / name
+        if folder.is_dir():
+            found += folder.glob(f"{session.stem}-*.scraft")
+    return sorted(found, key=lambda p: p.name)
 
 
 def backup(session: str | Path) -> Path:
-    """Copy the session to ``.suno2daw-backups/``, under a name that sorts after every earlier backup,
+    """Copy the session to ``.song2daw-backups/``, under a name that sorts after every earlier backup,
     so ``undo`` always restores the newest one, even for edits made within the same second."""
     session = Path(session)
-    folder = session.parent / ".suno2daw-backups"
+    folder = session.parent / ".song2daw-backups"
     folder.mkdir(exist_ok=True)
     ns = time.time_ns()
     name = f"{session.stem}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(ns // 10**9))}-{ns % 10**9:09d}"

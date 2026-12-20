@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from suno2daw import pipeline
-from suno2daw.bleed import PitchEnergy, drop_weak, remove_bleed, stem_level_db
-from suno2daw.notes import Note
+from song2daw import pipeline
+from song2daw.bleed import PitchEnergy, drop_weak, remove_bleed, stem_level_db
+from song2daw.notes import Note
 
 SR = 22050
 
@@ -127,7 +127,7 @@ def test_prepare_input_rejects_missing_and_garbage(tmp_path):
 
 def test_bundle_packs_session_and_audio(tmp_path):
     import json, zipfile
-    from suno2daw.session import bundle
+    from song2daw.session import bundle
     (tmp_path / "Audio Files").mkdir()
     (tmp_path / "Audio Files" / "Bass.wav").write_bytes(b"RIFFbass")
     outside = tmp_path / "elsewhere"; outside.mkdir()

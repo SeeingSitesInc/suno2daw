@@ -1,4 +1,4 @@
-# suno2daw
+# song2daw
 
 Turn any song (an audio file) into stems, clean MIDI, and an editable session that you, or an AI agent
 like Claude or Grok, can produce. Built with AI-generated songs from Suno and similar tools in mind, but
@@ -15,7 +15,7 @@ Not affiliated with Suno or ArtCraft.
 
 ## Install
 
-Download the installer for your computer from the [latest release](https://github.com/SeeingSites/suno2daw/releases/latest).
+Download the installer for your computer from the [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest).
 Each one bundles everything: its own Python, the separation and transcription models (so it works
 offline), ffmpeg, a starter set of sampled instruments, and [WaveCraft](https://github.com/SeeingSites/WaveCraft),
 the open-source DAW the sessions open in: a fork of [SoundCraft](https://github.com/storytold/soundcraft)
@@ -23,11 +23,11 @@ with multi-sampled instruments.
 
 | Computer | File |
 |---|---|
-| Mac, Apple silicon | `suno2daw-<ver>-macos-arm64.pkg` |
-| Mac, Intel | `suno2daw-<ver>-macos-x86_64.pkg` |
-| Windows 10/11 x64 (ARM PCs run it through emulation) | `suno2daw-<ver>-windows-x64-setup.exe`, or the portable `.zip` |
-| Ubuntu/Debian, x86_64 or ARM64 | `suno2daw-<ver>-linux-x86_64.deb` / `-linux-aarch64.deb` |
-| Any Linux, x86_64 or ARM64 | `suno2daw-<ver>-linux-x86_64.tar.gz` / `-linux-aarch64.tar.gz` (unpack, run `./install.sh`) |
+| Mac, Apple silicon | `song2daw-<ver>-macos-arm64.pkg` |
+| Mac, Intel | `song2daw-<ver>-macos-x86_64.pkg` |
+| Windows 10/11 x64 (ARM PCs run it through emulation) | `song2daw-<ver>-windows-x64-setup.exe`, or the portable `.zip` |
+| Ubuntu/Debian, x86_64 or ARM64 | `song2daw-<ver>-linux-x86_64.deb` / `-linux-aarch64.deb` |
+| Any Linux, x86_64 or ARM64 | `song2daw-<ver>-linux-x86_64.tar.gz` / `-linux-aarch64.tar.gz` (unpack, run `./install.sh`) |
 
 The installers aren't code-signed yet: on a Mac right-click the `.pkg` and choose **Open**; on Windows
 click **More info → Run anyway**.
@@ -35,21 +35,21 @@ click **More info → Run anyway**.
 **Mac without admin rights:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SeeingSites/suno2daw/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash
 ```
 
 **From source** (Python 3.10 or 3.11; Basic Pitch doesn't support 3.12+ yet):
 
 ```sh
-pip install "suno2daw[all] @ git+https://github.com/SeeingSites/suno2daw"
+pip install "song2daw[all] @ git+https://github.com/SeeingSitesInc/song2daw"
 ./scripts/install-soundcraft.sh      # builds soundcraft-cli (needs Rust; on Linux also libasound2-dev)
 ```
 
-Then run `suno2daw doctor`. It checks everything and says what's missing.
+Then run `song2daw doctor`. It checks everything and says what's missing.
 
 ## What you get
 
-`suno2daw run song.mp3 -o my-song/` writes:
+`song2daw run song.mp3 -o my-song/` writes:
 
 | File | What it is |
 |---|---|
@@ -67,7 +67,7 @@ cd my-song && claude     # MCP is set up by .mcp.json
 cd my-song && grok       # or codex, gemini...: "Read AGENTS.md and follow its production pass"
 ```
 
-Agents can't listen, so `suno2daw compare render.wav song.wav` measures a render against the original:
+Agents can't listen, so `song2daw compare render.wav song.wav` measures a render against the original:
 loudness (ITU BS.1770, matching SoundCraft's own meter), tonal balance in six bands, and stereo width.
 It prints plain-language notes like "air band +4.7 dB vs reference (too much)".
 
@@ -87,16 +87,16 @@ CC0 and CC-BY). Without the library, parts are played by synths:
 
 - **Starter set.** The installers include a slimmed-down copy of each instrument above (about 30 MB),
   with fewer velocity layers and shorter notes.
-- **Full versions and more instruments.** `suno2daw instruments get` downloads them:
+- **Full versions and more instruments.** `song2daw instruments get` downloads them:
   - the full versions: `get --defaults`;
   - one instrument: `get wurlitzer`;
   - every instrument for one part: `get --part bass`.
 - **What's available.** The catalog also has a second drum kit, more basses, electric pianos (Wurlitzer,
   CP80, Pianet), a guitar, saxophones, and a chamber orchestra (strings, brass, woodwinds, mallets,
-  timpani). `suno2daw instruments list` shows it.
+  timpani). `song2daw instruments list` shows it.
 - **Choosing instruments for a run.** Pick one per part with `--instrument bass=swagbass`. Use
   `--instruments synth` to use the synths instead.
-- **Your own SFZ instruments.** `suno2daw instruments add my-library/piano.sfz` adds one to the library.
+- **Your own SFZ instruments.** `song2daw instruments add my-library/piano.sfz` adds one to the library.
 
 Each instrument is rendered with its controls at their defaults. Microphones are mixed down, and
 round robins and keyswitches are reduced to the default sound. The result is a flat SFZ that any
@@ -106,37 +106,37 @@ stem it came from.
 Sampled instruments need [WaveCraft](https://github.com/SeeingSites/WaveCraft), which adds
 `mix.sampler_load_sfz` to SoundCraft. With plain SoundCraft, `--instruments auto` (the default)
 uses the synths. If you use a CC-BY instrument in music you share, credit it. `CREDITS.md` in the
-library folder (`suno2daw instruments path`) lists the credits.
+library folder (`song2daw instruments path`) lists the credits.
 
 ## Try SoundCraft in a browser
 
 SoundCraft has a browser version. This repository publishes it on GitHub Pages:
-**https://seeingsites.github.io/suno2daw/** (on a phone, tablet or any computer; nothing is uploaded).
-Run `suno2daw bundle song.scraft` in a project folder and open the `song.scraftz` it writes there with
+**https://seeingsites.github.io/song2daw/** (on a phone, tablet or any computer; nothing is uploaded).
+Run `song2daw bundle song.scraft` in a project folder and open the `song.scraftz` it writes there with
 File > Open Session. See [the walkthrough](docs/WALKTHROUGH.md#4b-or-open-it-in-a-browser).
 
 ## Usage
 
 ```sh
-suno2daw run song.mp3 -o out/                    # convert, separate, transcribe, build, render
-suno2daw run --stems song-stems/ -o out/         # use stems you already have (a generator's stem export)
-suno2daw run song.mp3 --stems song-stems/ -o out/   # stems, plus the full song as the reference
-suno2daw run song.wav -o out/ --bpm 87           # override the tempo (when detection picks half or double time)
-suno2daw run song.wav -o out/ --snap-key         # move out-of-key notes to the nearest scale tone
-suno2daw run song.wav -o out/ --parts drums,bass # only some parts
-suno2daw run song.wav -o out/ --quantize 0.7     # 70 % quantize: keeps some feel
-suno2daw run song.wav -o out/ --stem-gate -40    # keep quieter stems (by default, stems < -30 dB vs the mix are skipped)
+song2daw run song.mp3 -o out/                    # convert, separate, transcribe, build, render
+song2daw run --stems song-stems/ -o out/         # use stems you already have (a generator's stem export)
+song2daw run song.mp3 --stems song-stems/ -o out/   # stems, plus the full song as the reference
+song2daw run song.wav -o out/ --bpm 87           # override the tempo (when detection picks half or double time)
+song2daw run song.wav -o out/ --snap-key         # move out-of-key notes to the nearest scale tone
+song2daw run song.wav -o out/ --parts drums,bass # only some parts
+song2daw run song.wav -o out/ --quantize 0.7     # 70 % quantize: keeps some feel
+song2daw run song.wav -o out/ --stem-gate -40    # keep quieter stems (by default, stems < -30 dB vs the mix are skipped)
 
-suno2daw inspect song.scraft                     # session summary: tracks, clip ids, instruments (JSON)
-suno2daw notes song.scraft Bass                  # one track's notes
-suno2daw edit song.scraft 'mix.volume={"tracks":["Keys"],"db":-8}' --bounce renders/v2.wav   # backed up first
-suno2daw undo song.scraft                        # revert the last edit
-suno2daw bundle song.scraft                      # one .scraftz file for SoundCraft in the browser
-suno2daw compare renders/v2.wav song.wav         # what to change to match the original
-suno2daw ears render.wav                         # loudness, balance and width as JSON
-suno2daw analyze song.wav                        # tempo, downbeat and key only
-suno2daw commands                                # every SoundCraft command and its parameters
-suno2daw doctor                                  # check the installation
+song2daw inspect song.scraft                     # session summary: tracks, clip ids, instruments (JSON)
+song2daw notes song.scraft Bass                  # one track's notes
+song2daw edit song.scraft 'mix.volume={"tracks":["Keys"],"db":-8}' --bounce renders/v2.wav   # backed up first
+song2daw undo song.scraft                        # revert the last edit
+song2daw bundle song.scraft                      # one .scraftz file for SoundCraft in the browser
+song2daw compare renders/v2.wav song.wav         # what to change to match the original
+song2daw ears render.wav                         # loudness, balance and width as JSON
+song2daw analyze song.wav                        # tempo, downbeat and key only
+song2daw commands                                # every SoundCraft command and its parameters
+song2daw doctor                                  # check the installation
 ```
 
 Stems are recognised by filename: `drums`, `bass`, `vocals`/`vox`, `piano`/`keys`, `guitar`,
@@ -149,7 +149,7 @@ Stems are recognised by filename: `drums`, `bass`, `vocals`/`vox`, `piano`/`keys
 | piano, guitar, other | Basic Pitch, split at re-attacks | overtones removed, fragments joined, 1/16 grid | `subtractive_synth` |
 | vocals | Basic Pitch with stricter onsets → "Vocal Melody" | one note at a time (highest) | `subtractive_synth`; the real vocal audio stays in the session |
 
-Instruments, ranges, levels and sends per part are in `src/suno2daw/roles.py`.
+Instruments, ranges, levels and sends per part are in `src/song2daw/roles.py`.
 
 ## How well it works
 
@@ -210,7 +210,7 @@ Separation of the 41 s benchmark took 16 s on a 4-core cloud CPU (htdemucs_6s, o
 pip install -e ".[transcribe,dev]"
 pytest                                                      # unit tests, a few seconds
 SOUNDCRAFT_CLI=$(which soundcraft-cli) pytest tests/test_benchmark.py   # the benchmark, ~30 s
-SUNO2DAW_FROM_MIX=1 SOUNDCRAFT_CLI=$(which soundcraft-cli) pytest tests/test_benchmark.py  # + Demucs, ~1.5 min
+SONG2DAW_FROM_MIX=1 SOUNDCRAFT_CLI=$(which soundcraft-cli) pytest tests/test_benchmark.py  # + Demucs, ~1.5 min
 ```
 
 ## Notes

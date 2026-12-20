@@ -26,7 +26,7 @@ def transcribe_pitched(path: str | Path, role: Role, *, onset_threshold: float =
         from basic_pitch import FilenameSuffix, build_icassp_2022_model_path
         from basic_pitch.inference import predict
     except ImportError as e:  # pragma: no cover - depends on the optional extra
-        raise RuntimeError("pitched transcription needs Basic Pitch: pip install 'suno2daw[transcribe]'") from e
+        raise RuntimeError("pitched transcription needs Basic Pitch: pip install 'song2daw[transcribe]'") from e
     lo, hi = role.pitch_range
     model = build_icassp_2022_model_path(FilenameSuffix.onnx)
     model_output, _, events = predict(

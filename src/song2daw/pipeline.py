@@ -276,7 +276,7 @@ def assign_instruments(parts: list[Part], opt: Options, cli: str | None) -> None
         raise ValueError(f"--instrument: no part {unknown[0]!r} (parts: {', '.join(lib.DEFAULTS)})")
     for part, id_ in opt.instrument_for.items():
         if id_ not in lib.BY_ID and lib.find(id_) is None:
-            raise ValueError(f"--instrument {part}={id_}: no such instrument (see `suno2daw instruments list`)")
+            raise ValueError(f"--instrument {part}={id_}: no such instrument (see `song2daw instruments list`)")
     if opt.instruments == "synth":
         return
     if opt.instruments == "auto" and cli and not cli_has(cli, "mix.sampler_load_sfz"):
@@ -291,7 +291,7 @@ def assign_instruments(parts: list[Part], opt: Options, cli: str | None) -> None
         if got is None:
             if want or opt.instruments == "library":
                 opt.log(f"  {p.track_name}: {want or lib.DEFAULTS.get(part)} is not installed "
-                        f"(`suno2daw instruments get {want or lib.DEFAULTS.get(part)}`): using the synth")
+                        f"(`song2daw instruments get {want or lib.DEFAULTS.get(part)}`): using the synth")
             continue
         p.sfz = got.path
         p.instrument_name = got.meta.get("name", got.id) + (" (starter)" if got.starter else "")
@@ -308,7 +308,7 @@ def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str |
                   beats_per_bar=a.beats_per_bar, offset=f"{audio_offset_seconds(a):.3f}",
                   duration=f"{a.duration:.1f}", tracks=tracks)
     for name in ("CLAUDE.md", "AGENTS.md"):
-        tpl = Template(resources.files("suno2daw").joinpath(f"templates/{name}").read_text())
+        tpl = Template(resources.files("song2daw").joinpath(f"templates/{name}").read_text())
         (out / name).write_text(tpl.substitute(values))
     # The agent may read the project and the instrument library (to swap instruments), write only the project.
     from . import instruments as lib
@@ -320,5 +320,5 @@ def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str |
               "args": [*args, "--automation-write-root", str(out)],
               "env": {"SOUNDCRAFT_NO_PREFS": "1"}}
     (out / ".mcp.json").write_text(json.dumps({"mcpServers": {"soundcraft": server}}, indent=2) + "\n")
-    shutil.copy(resources.files("suno2daw").joinpath("templates/producer-checklist.md"),
+    shutil.copy(resources.files("song2daw").joinpath("templates/producer-checklist.md"),
                 out / "producer-checklist.md")

@@ -1,7 +1,7 @@
 # Producer brief
 
 You are producing this song in **SoundCraft**, a DAW you drive through its MCP server (`soundcraft`,
-configured in `.mcp.json`, confined to this folder). `suno2daw` turned an AI-generated song into stems
+configured in `.mcp.json`, confined to this folder). `song2daw` turned an AI-generated song into stems
 and MIDI and built the session below. Your job is to turn it into a finished production that the user
 can edit further.
 
@@ -30,7 +30,7 @@ Files: `song.scraft` (the session), `midi/` (cleaned MIDI), `midi/raw/` (before 
 2. Make changes with `execute` / `batch`. Check each one by inspecting again: SoundCraft returns the
    undo label, and anything can be reverted with `edit.undo`.
 3. Bounce to `renders/` with `bounce_mix` (it reports peak and LUFS). Then measure it against the original:
-   `suno2daw compare renders/<file>.wav song.wav` (via Bash). This tells you about
+   `song2daw compare renders/<file>.wav song.wav` (via Bash). This tells you about
    loudness, tonal balance and width, because you cannot listen. Iterate until the notes it prints are acceptable.
 4. Save with `save_session` (`replace: true` to keep working in `song.scraft`), or save versions
    as `song-v2.scraft` and so on.
@@ -42,7 +42,7 @@ mix and clean-up moves you can just make and report.
 
 - Discover: `list_commands`; every command has a params doc. Positions are samples, `{"seconds": x}` or
   `"bars_beats:5|1|000"`. Tracks by name or id, clips by id.
-- No MCP? Everything also works from the shell: see `AGENTS.md` (`suno2daw inspect / notes / edit / undo`).
+- No MCP? Everything also works from the shell: see `AGENTS.md` (`song2daw inspect / notes / edit / undo`).
 - MIDI: `midi.notes {clip}` lists a clip's notes; `midi.note_add {clip, pitch, start_ticks, length_ticks,
   velocity}`, `midi.note_edit {clip, index, ...}`, `midi.note_delete {clip, indices}`, `midi.notes_move {clip,
   indices, ticks, semitones}`; notes are addressed by index; 480 ticks per quarter note.
@@ -54,8 +54,8 @@ mix and clean-up moves you can just make and report.
   (General MIDI drums: 36 kick, 38 snare, 42/46 hats), `sampler` (load any audio with `mix.sampler_load
   {track, path, params:{root_note}}`), or `clap:...`/`vst3:...`/`au:...` plugins.
   Sampled instruments (WaveCraft): `mix.sampler_load_sfz {track, path}` loads a multi-sampled instrument.
-  `suno2daw instruments list` shows the library (drum kits, basses, pianos, electric pianos, guitars,
-  strings, brass, woodwinds) with each instrument's `path`; `suno2daw instruments get ID` downloads one.
+  `song2daw instruments list` shows the library (drum kits, basses, pianos, electric pianos, guitars,
+  strings, brass, woodwinds) with each instrument's `path`; `song2daw instruments get ID` downloads one.
   The table above says which instrument each track uses.
   `mix.instrument_param {track, param, value}`. Synth params: `osc2_semitones`, `osc2_detune`, `osc_mix`,
   `cutoff`, `resonance`, `filter_env_amount`, `amp_attack/decay/sustain/release`, `filter_*`, `glide`,

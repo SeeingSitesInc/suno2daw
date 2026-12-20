@@ -3,7 +3,7 @@
 Sample libraries use much more of SFZ than WaveCraft's sampler reads: controllers that mix
 microphones, random and sequential round robins, keyswitches, hi-hat pedal ranges, ``#define``
 variables and ``#include`` files. This module works out which regions sound, and how loud and
-where, when every control sits at its default; :mod:`suno2daw.instruments` then mixes those
+where, when every control sits at its default; :mod:`song2daw.instruments` then mixes those
 regions into a flat instrument (one recording per key and velocity range) that any SFZ player,
 WaveCraft's sampler included, plays the same way.
 

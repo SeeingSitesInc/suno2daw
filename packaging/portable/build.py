@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Build a self-contained suno2daw for Linux or Windows, from the repository root:
+"""Build a self-contained song2daw for Linux or Windows, from the repository root:
 
     python3 packaging/portable/build.py linux-x86_64     # or linux-aarch64, on a machine of that arch
     python packaging/portable/build.py windows-x64       # on Windows
 
 Output in dist/:
-    suno2daw-<ver>-linux-<arch>.tar.gz    unpack anywhere and run ./install.sh (no root needed)
-    suno2daw-<ver>-linux-<arch>.deb       Debian/Ubuntu: installs to /opt/suno2daw, `suno2daw` on PATH
-    suno2daw-<ver>-windows-x64.zip        portable folder (the setup .exe is built from the same folder
-                                          by packaging/windows/suno2daw.iss)
+    song2daw-<ver>-linux-<arch>.tar.gz    unpack anywhere and run ./install.sh (no root needed)
+    song2daw-<ver>-linux-<arch>.deb       Debian/Ubuntu: installs to /opt/song2daw, `song2daw` on PATH
+    song2daw-<ver>-windows-x64.zip        portable folder (the setup .exe is built from the same folder
+                                          by packaging/windows/song2daw.iss)
 
 The folder holds everything, so the tool works offline once installed:
-    python/       standalone CPython 3.11 with suno2daw, Basic Pitch, Demucs, PyTorch (CPU), ffmpeg
+    python/       standalone CPython 3.11 with song2daw, Basic Pitch, Demucs, PyTorch (CPU), ffmpeg
     models/       the Demucs htdemucs_6s weights
-    instruments/  the starter set of sampled instruments (suno2daw instruments starter)
+    instruments/  the starter set of sampled instruments (song2daw instruments starter)
     soundcraft/   the WaveCraft release for this platform (SoundCraft with multi-sampled instruments)
-    bin/          suno2daw, soundcraft, soundcraft-cli launchers (put this folder on PATH)
+    bin/          song2daw, soundcraft, soundcraft-cli launchers (put this folder on PATH)
 
 Nothing in it records its own location, so it can be moved. Needs uv and gh (to fetch the SoundCraft
 release; set GH_TOKEN). SOUNDCRAFT_REPO picks where SoundCraft comes from (default SeeingSites/WaveCraft,
@@ -60,7 +60,7 @@ def main() -> None:
     pattern, deb_arch = TARGETS[target]
     windows = target.startswith("windows")
     ver = version()
-    name = f"suno2daw-{ver}-{target}"
+    name = f"song2daw-{ver}-{target}"
     work = ROOT / "build" / "portable" / target
     stage = work / name
     dist = ROOT / "dist"
@@ -94,7 +94,7 @@ def main() -> None:
         sys.exit(f"Demucs weights did not land in {models}")
 
     print("== starter instruments (sampled, thinned)", flush=True)
-    run(py, "-m", "suno2daw", "instruments", "starter", str(stage / "instruments"), env=env)
+    run(py, "-m", "song2daw", "instruments", "starter", str(stage / "instruments"), env=env)
 
     repo = os.environ.get("SOUNDCRAFT_REPO", "SeeingSites/WaveCraft")
     print(f"== SoundCraft ({repo} release)", flush=True)
@@ -127,34 +127,34 @@ def main() -> None:
     bin_dir = stage / "bin"
     bin_dir.mkdir()
     if windows:
-        (bin_dir / "suno2daw.cmd").write_text(
+        (bin_dir / "song2daw.cmd").write_text(
             "@echo off\r\n"
-            "rem suno2daw launcher: the bundled Python, models (offline) and soundcraft-cli.\r\n"
+            "rem song2daw launcher: the bundled Python, models (offline) and soundcraft-cli.\r\n"
             "setlocal\r\n"
             'set "HERE=%~dp0.."\r\n'
-            'if not defined SUNO2DAW_MODELS set "SUNO2DAW_MODELS=%HERE%\\models"\r\n'
+            'if not defined SONG2DAW_MODELS set "SONG2DAW_MODELS=%HERE%\\models"\r\n'
             'if not defined TORCH_HOME set "TORCH_HOME=%HERE%\\models"\r\n'
             'if not defined HF_HOME set "HF_HOME=%HERE%\\models\\hf"\r\n'
-            'if not defined SUNO2DAW_STARTER set "SUNO2DAW_STARTER=%HERE%\\instruments"\r\n'
+            'if not defined SONG2DAW_STARTER set "SONG2DAW_STARTER=%HERE%\\instruments"\r\n'
             'if not defined SOUNDCRAFT_CLI set "SOUNDCRAFT_CLI=%HERE%\\soundcraft\\soundcraft-cli.exe"\r\n'
             'set "PYTHONUTF8=1"\r\n'
-            '"%HERE%\\python\\python.exe" -m suno2daw.cli %*\r\n'
+            '"%HERE%\\python\\python.exe" -m song2daw.cli %*\r\n'
             "exit /b %ERRORLEVEL%\r\n")
         (bin_dir / "soundcraft-cli.cmd").write_text(
             '@"%~dp0..\\soundcraft\\soundcraft-cli.exe" %*\r\n@exit /b %ERRORLEVEL%\r\n')
         (bin_dir / "soundcraft.cmd").write_text('@start "" "%~dp0..\\soundcraft\\soundcraft.exe" %*\r\n')
     else:
-        launcher = bin_dir / "suno2daw"
+        launcher = bin_dir / "song2daw"
         launcher.write_text(
             "#!/bin/sh\n"
-            "# suno2daw launcher: the bundled Python, models (offline) and soundcraft-cli.\n"
+            "# song2daw launcher: the bundled Python, models (offline) and soundcraft-cli.\n"
             'HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"\n'
-            'export SUNO2DAW_MODELS="$HERE/models"\n'
+            'export SONG2DAW_MODELS="$HERE/models"\n'
             'export TORCH_HOME="${TORCH_HOME:-$HERE/models}"\n'
             'export HF_HOME="${HF_HOME:-$HERE/models/hf}"\n'
-            'export SUNO2DAW_STARTER="${SUNO2DAW_STARTER:-$HERE/instruments}"\n'
+            'export SONG2DAW_STARTER="${SONG2DAW_STARTER:-$HERE/instruments}"\n'
             'export SOUNDCRAFT_CLI="${SOUNDCRAFT_CLI:-$HERE/soundcraft/bin/soundcraft-cli}"\n'
-            'exec "$HERE/python/bin/python3" -m suno2daw.cli "$@"\n')
+            'exec "$HERE/python/bin/python3" -m song2daw.cli "$@"\n')
         launcher.chmod(0o755)
         for tool in ("soundcraft", "soundcraft-cli"):
             if (stage / "soundcraft" / "bin" / tool).exists():
@@ -168,7 +168,7 @@ def main() -> None:
         shutil.rmtree(cache, ignore_errors=True)
 
     print("== smoke test", flush=True)
-    launcher = bin_dir / ("suno2daw.cmd" if windows else "suno2daw")
+    launcher = bin_dir / ("song2daw.cmd" if windows else "song2daw")
     run(*(["cmd", "/c", launcher] if windows else [launcher]), "doctor")
 
     print("== archives", flush=True)
@@ -180,27 +180,27 @@ def main() -> None:
         run("tar", "-C", work, "-czf", out, name)
         print(out)
         build_deb(stage, ver, deb_arch, dist / f"{name}.deb", work)
-    # For the Windows setup .exe (packaging/windows/suno2daw.iss) and for CI to find the folder.
+    # For the Windows setup .exe (packaging/windows/song2daw.iss) and for CI to find the folder.
     (dist / f"{name}.stage").write_text(str(stage))
 
 
 def build_deb(stage: Path, ver: str, arch: str, out: Path, work: Path) -> None:
-    """Debian package: the same folder at /opt/suno2daw, `suno2daw` in /usr/bin, a menu entry for the
+    """Debian package: the same folder at /opt/song2daw, `song2daw` in /usr/bin, a menu entry for the
     bundled SoundCraft. It leaves /usr/bin/soundcraft* alone, so SoundCraft's own .deb can sit beside it."""
     root = work / "deb"
     shutil.rmtree(root, ignore_errors=True)
-    opt = root / "opt" / "suno2daw"
+    opt = root / "opt" / "song2daw"
     opt.parent.mkdir(parents=True)
     shutil.copytree(stage, opt, symlinks=True)
     for script in ("install.sh", "uninstall.sh"):
         (opt / script).unlink(missing_ok=True)
     (root / "usr" / "bin").mkdir(parents=True)
-    (root / "usr" / "bin" / "suno2daw").symlink_to("/opt/suno2daw/bin/suno2daw")
+    (root / "usr" / "bin" / "song2daw").symlink_to("/opt/song2daw/bin/song2daw")
     apps = root / "usr" / "share" / "applications"
     apps.mkdir(parents=True)
-    (apps / "suno2daw-soundcraft.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=SoundCraft (suno2daw)\nComment=Open suno2daw sessions\n"
-        "Exec=/opt/suno2daw/soundcraft/bin/soundcraft %F\nIcon=ai.storyteller.soundcraft\n"
+    (apps / "song2daw-soundcraft.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=SoundCraft (song2daw)\nComment=Open song2daw sessions\n"
+        "Exec=/opt/song2daw/soundcraft/bin/soundcraft %F\nIcon=ai.storyteller.soundcraft\n"
         "Categories=AudioVideo;Audio;Music;\nTerminal=false\n")
     icons = opt / "soundcraft" / "share" / "icons"
     if icons.is_dir():
@@ -208,10 +208,10 @@ def build_deb(stage: Path, ver: str, arch: str, out: Path, work: Path) -> None:
     size_kb = sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and not f.is_symlink()) // 1024
     (root / "DEBIAN").mkdir()
     (root / "DEBIAN" / "control").write_text(
-        f"Package: suno2daw\nVersion: {ver}\nArchitecture: {arch}\nMaintainer: SeeingSites\n"
+        f"Package: song2daw\nVersion: {ver}\nArchitecture: {arch}\nMaintainer: SeeingSites\n"
         f"Installed-Size: {size_kb}\nSection: sound\nPriority: optional\n"
         "Depends: libc6 (>= 2.35), libgcc-s1, libasound2 | libasound2t64, libxkbcommon0, libvulkan1 | libegl1\n"
-        "Homepage: https://github.com/SeeingSites/suno2daw\n"
+        "Homepage: https://github.com/SeeingSitesInc/song2daw\n"
         "Description: Turn any song into MIDI and a DAW session you can produce\n"
         " Separates a song into stems (Demucs), transcribes them to MIDI (Basic Pitch) and builds a\n"
         " SoundCraft session, with the tools and models bundled so it works offline.\n")

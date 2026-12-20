@@ -1,6 +1,6 @@
 name: Installers
 
-# Builds, installs and tests suno2daw's installers on every platform, then publishes them:
+# Builds, installs and tests song2daw's installers on every platform, then publishes them:
 #   macOS   .pkg   Apple silicon and Intel (plus the no-admin script installer, tested)
 #   Linux   .deb and .tar.gz   x86_64 and ARM64
 #   Windows setup .exe and portable .zip   x64
@@ -94,46 +94,46 @@ jobs:
 
       - name: Remove the build copy, install the package like a user would
         run: |
-          sudo rm -rf /opt/suno2daw
+          sudo rm -rf /opt/song2daw
           rm -rf /Applications/SoundCraft.app
           sudo installer -pkg dist/*.pkg -target /
-          ls -la /usr/local/bin/suno2daw /usr/local/bin/soundcraft-cli
+          ls -la /usr/local/bin/song2daw /usr/local/bin/soundcraft-cli
           pkgutil --pkgs | grep seeingsites
 
-      - name: suno2daw doctor
+      - name: song2daw doctor
         run: |
-          suno2daw doctor
-          test "$(suno2daw instruments list | grep -c '^\[starter\]')" -eq 6
+          song2daw doctor
+          test "$(song2daw instruments list | grep -c '^\[starter\]')" -eq 6
 
       - name: Benchmark from stems with the installed tools
         run: |
-          SUNO2DAW_USE_INSTALLED=1 /opt/suno2daw/venv/bin/python bench/synthetic.py \
+          SONG2DAW_USE_INSTALLED=1 /opt/song2daw/venv/bin/python bench/synthetic.py \
             --soundcraft /usr/local/bin/soundcraft-cli --work "$RUNNER_TEMP/stems"
 
       - name: Benchmark from one mixed file (Demucs with the bundled weights)
         run: |
-          TORCH_HOME=/opt/suno2daw/models HF_HOME=/opt/suno2daw/models/hf HF_HUB_OFFLINE=1 \
-          SUNO2DAW_USE_INSTALLED=1 /opt/suno2daw/venv/bin/python bench/synthetic.py \
+          TORCH_HOME=/opt/song2daw/models HF_HOME=/opt/song2daw/models/hf HF_HUB_OFFLINE=1 \
+          SONG2DAW_USE_INSTALLED=1 /opt/song2daw/venv/bin/python bench/synthetic.py \
             --soundcraft /usr/local/bin/soundcraft-cli --work "$RUNNER_TEMP/mix" --from-mix
 
-      - name: suno2daw run on an AAC (.m4a) file, then edit and undo the session
+      - name: song2daw run on an AAC (.m4a) file, then edit and undo the session
         run: |
           afconvert -f m4af -d aac "$RUNNER_TEMP/mix/mix.wav" "$RUNNER_TEMP/song.m4a"
-          HF_HUB_OFFLINE=1 suno2daw run "$RUNNER_TEMP/song.m4a" -o "$RUNNER_TEMP/song"
+          HF_HUB_OFFLINE=1 song2daw run "$RUNNER_TEMP/song.m4a" -o "$RUNNER_TEMP/song"
           test -f "$RUNNER_TEMP/song/song.scraft"
           test -f "$RUNNER_TEMP/song/renders/preview.wav"
           grep -q mix.sampler_load_sfz "$RUNNER_TEMP/song/session.steps"  # the parts play sampled instruments
-          suno2daw inspect "$RUNNER_TEMP/song/song.scraft" > /dev/null
-          suno2daw edit "$RUNNER_TEMP/song/song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' \
+          song2daw inspect "$RUNNER_TEMP/song/song.scraft" > /dev/null
+          song2daw edit "$RUNNER_TEMP/song/song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' \
             --bounce "$RUNNER_TEMP/song/renders/edit.wav"
-          suno2daw compare "$RUNNER_TEMP/song/renders/edit.wav" "$RUNNER_TEMP/song/song.wav"
-          suno2daw undo "$RUNNER_TEMP/song/song.scraft"
-          suno2daw bundle "$RUNNER_TEMP/song/song.scraft"
+          song2daw compare "$RUNNER_TEMP/song/renders/edit.wav" "$RUNNER_TEMP/song/song.wav"
+          song2daw undo "$RUNNER_TEMP/song/song.scraft"
+          song2daw bundle "$RUNNER_TEMP/song/song.scraft"
 
       - name: Uninstall
         run: |
-          sudo /opt/suno2daw/uninstall.sh
-          test ! -e /opt/suno2daw && test ! -e /usr/local/bin/suno2daw
+          sudo /opt/song2daw/uninstall.sh
+          test ! -e /opt/song2daw && test ! -e /usr/local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
         uses: actions/upload-artifact@v4
@@ -152,13 +152,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install from this checkout
-        run: SUNO2DAW_SOURCE="$GITHUB_WORKSPACE" bash scripts/install-macos.sh
+        run: SONG2DAW_SOURCE="$GITHUB_WORKSPACE" bash scripts/install-macos.sh
       - name: Doctor and a benchmark run with the installed copy
         run: |
-          ~/.local/bin/suno2daw doctor
-          test "$(~/.local/bin/suno2daw instruments list | grep -c '^\[starter\]')" -eq 6
-          SUNO2DAW_USE_INSTALLED=1 ~/.suno2daw/venv/bin/python bench/synthetic.py \
-            --soundcraft ~/.suno2daw/bin/soundcraft-cli --work "$RUNNER_TEMP/stems"
+          ~/.local/bin/song2daw doctor
+          test "$(~/.local/bin/song2daw instruments list | grep -c '^\[starter\]')" -eq 6
+          SONG2DAW_USE_INSTALLED=1 ~/.song2daw/venv/bin/python bench/synthetic.py \
+            --soundcraft ~/.song2daw/bin/soundcraft-cli --work "$RUNNER_TEMP/stems"
 
   linux:
     name: Linux ${{ matrix.arch }} .deb and .tar.gz
@@ -184,38 +184,38 @@ jobs:
           rm -rf build
           sudo apt-get update -qq
           sudo apt-get install -y ./dist/*.deb
-          which suno2daw
-          suno2daw doctor
-          test "$(suno2daw instruments list | grep -c '^\[starter\]')" -eq 6
+          which song2daw
+          song2daw doctor
+          test "$(song2daw instruments list | grep -c '^\[starter\]')" -eq 6
 
       - name: Benchmark from stems with the installed tools
         run: |
-          SUNO2DAW_USE_INSTALLED=1 /opt/suno2daw/python/bin/python3 bench/synthetic.py \
-            --soundcraft /opt/suno2daw/bin/soundcraft-cli --work "$RUNNER_TEMP/stems"
+          SONG2DAW_USE_INSTALLED=1 /opt/song2daw/python/bin/python3 bench/synthetic.py \
+            --soundcraft /opt/song2daw/bin/soundcraft-cli --work "$RUNNER_TEMP/stems"
 
-      - name: suno2daw run on an AAC (.m4a) file (bundled ffmpeg and offline weights), edit and undo
+      - name: song2daw run on an AAC (.m4a) file (bundled ffmpeg and offline weights), edit and undo
         run: |
-          FFMPEG=$(/opt/suno2daw/python/bin/python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          FFMPEG=$(/opt/song2daw/python/bin/python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
           "$FFMPEG" -v error -i "$RUNNER_TEMP/stems/project/song.wav" -c:a aac "$RUNNER_TEMP/song.m4a"
-          HF_HUB_OFFLINE=1 suno2daw run "$RUNNER_TEMP/song.m4a" -o "$RUNNER_TEMP/song"
+          HF_HUB_OFFLINE=1 song2daw run "$RUNNER_TEMP/song.m4a" -o "$RUNNER_TEMP/song"
           test -f "$RUNNER_TEMP/song/song.scraft"
           grep -q mix.sampler_load_sfz "$RUNNER_TEMP/song/session.steps"  # the parts play sampled instruments
-          suno2daw edit "$RUNNER_TEMP/song/song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' \
+          song2daw edit "$RUNNER_TEMP/song/song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' \
             --bounce "$RUNNER_TEMP/song/renders/edit.wav"
-          suno2daw compare "$RUNNER_TEMP/song/renders/edit.wav" "$RUNNER_TEMP/song/song.wav"
-          suno2daw undo "$RUNNER_TEMP/song/song.scraft"
+          song2daw compare "$RUNNER_TEMP/song/renders/edit.wav" "$RUNNER_TEMP/song/song.wav"
+          song2daw undo "$RUNNER_TEMP/song/song.scraft"
 
       - name: Remove the .deb, then install from the .tar.gz without root
         run: |
-          sudo apt-get remove -y suno2daw
-          test ! -e /opt/suno2daw/bin/suno2daw
+          sudo apt-get remove -y song2daw
+          test ! -e /opt/song2daw/bin/song2daw
           mkdir -p "$RUNNER_TEMP/tar" && tar -C "$RUNNER_TEMP/tar" -xzf dist/*.tar.gz
-          "$RUNNER_TEMP"/tar/suno2daw-*/install.sh
-          ~/.local/bin/suno2daw doctor
-          test "$(~/.local/bin/suno2daw instruments list | grep -c '^\[starter\]')" -eq 6
+          "$RUNNER_TEMP"/tar/song2daw-*/install.sh
+          ~/.local/bin/song2daw doctor
+          test "$(~/.local/bin/song2daw instruments list | grep -c '^\[starter\]')" -eq 6
           ~/.local/bin/soundcraft-cli --version
-          ~/.local/share/suno2daw/uninstall.sh
-          test ! -e ~/.local/bin/suno2daw
+          ~/.local/share/song2daw/uninstall.sh
+          test ! -e ~/.local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
         uses: actions/upload-artifact@v4
@@ -247,7 +247,7 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $stage = Get-Content (Get-ChildItem dist\*.stage | Select-Object -First 1)
           $ver = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          & $iscc /Q "/DVersion=$ver" "/DStage=$stage" "/DOutDir=$PWD\dist" packaging\windows\suno2daw.iss
+          & $iscc /Q "/DVersion=$ver" "/DStage=$stage" "/DOutDir=$PWD\dist" packaging\windows\song2daw.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem dist
 
@@ -259,23 +259,23 @@ jobs:
           Remove-Item -Recurse -Force build
           $setup = (Get-ChildItem dist\*-setup.exe | Select-Object -First 1).FullName
           Start-Process -Wait -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-          $app = "$env:LOCALAPPDATA\Programs\suno2daw"
+          $app = "$env:LOCALAPPDATA\Programs\song2daw"
           if (-not ((Get-ItemProperty HKCU:\Environment).Path -like "*$app\bin*")) { throw "bin is not on the user PATH" }
-          & "$app\bin\suno2daw.cmd" doctor
-          $starter = (& "$app\bin\suno2daw.cmd" instruments list | Select-String -Pattern '^\[starter\]').Count
+          & "$app\bin\song2daw.cmd" doctor
+          $starter = (& "$app\bin\song2daw.cmd" instruments list | Select-String -Pattern '^\[starter\]').Count
           if ($starter -ne 6) { throw "expected 6 starter instruments, found $starter" }
           $py = "$app\python\python.exe"
-          $env:SUNO2DAW_MODELS = "$app\models"; $env:TORCH_HOME = "$app\models"; $env:HF_HOME = "$app\models\hf"
+          $env:SONG2DAW_MODELS = "$app\models"; $env:TORCH_HOME = "$app\models"; $env:HF_HOME = "$app\models\hf"
           $env:HF_HUB_OFFLINE = '1'; $env:SOUNDCRAFT_CLI = "$app\soundcraft\soundcraft-cli.exe"; $env:PYTHONUTF8 = '1'
-          $env:SUNO2DAW_USE_INSTALLED = '1'
+          $env:SONG2DAW_USE_INSTALLED = '1'
           & $py bench/synthetic.py --soundcraft $env:SOUNDCRAFT_CLI --work "$env:RUNNER_TEMP\stems"
           $ffmpeg = & $py -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
           & $ffmpeg -v error -i "$env:RUNNER_TEMP\stems\project\song.wav" -c:a aac "$env:RUNNER_TEMP\song.m4a"
-          & $py -m suno2daw.cli run "$env:RUNNER_TEMP\song.m4a" -o "$env:RUNNER_TEMP\song"
+          & $py -m song2daw.cli run "$env:RUNNER_TEMP\song.m4a" -o "$env:RUNNER_TEMP\song"
           if (-not (Select-String -Quiet -Path "$env:RUNNER_TEMP\song\session.steps" -Pattern 'mix.sampler_load_sfz')) { throw "the parts do not play sampled instruments" }
-          & $py -m suno2daw.cli edit "$env:RUNNER_TEMP\song\song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' --bounce "$env:RUNNER_TEMP\song\renders\edit.wav"
-          & $py -m suno2daw.cli compare "$env:RUNNER_TEMP\song\renders\edit.wav" "$env:RUNNER_TEMP\song\song.wav"
-          & $py -m suno2daw.cli undo "$env:RUNNER_TEMP\song\song.scraft"
+          & $py -m song2daw.cli edit "$env:RUNNER_TEMP\song\song.scraft" 'mix.volume={"tracks":["Bass"],"db":-2}' --bounce "$env:RUNNER_TEMP\song\renders\edit.wav"
+          & $py -m song2daw.cli compare "$env:RUNNER_TEMP\song\renders\edit.wav" "$env:RUNNER_TEMP\song\song.wav"
+          & $py -m song2daw.cli undo "$env:RUNNER_TEMP\song\song.scraft"
           Start-Process -Wait -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES'
           if (Test-Path "$app\python") { throw "uninstall left files behind" }
 
@@ -327,7 +327,7 @@ jobs:
             exit 0
           fi
           sed -e "s/@VERSION@/$VER/g" -e "s#@REPO@#$GITHUB_REPOSITORY#g" packaging/release-notes.md > notes.md
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "suno2daw $TAG" --notes-file notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "song2daw $TAG" --notes-file notes.md
           {
             echo "## $TAG"
             gh release view "$TAG" --json assets -q '.assets[] | "- \(.name) (\(.size / 1048576 | floor) MB)"'

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>suno2daw @VERSION@</title>
+    <title>song2daw @VERSION@</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <license file="license.html" mime-type="text/html"/>
@@ -13,12 +13,12 @@
         <line choice="core"/>
         <line choice="soundcraft"/>
     </choices-outline>
-    <choice id="core" title="suno2daw" description="The converter: Python 3.11, Demucs, Basic Pitch and the separation model, in /opt/suno2daw." enabled="false">
-        <pkg-ref id="com.seeingsites.suno2daw"/>
+    <choice id="core" title="song2daw" description="The converter: Python 3.11, Demucs, Basic Pitch and the separation model, in /opt/song2daw." enabled="false">
+        <pkg-ref id="com.seeingsites.song2daw"/>
     </choice>
     <choice id="soundcraft" title="SoundCraft" description="The DAW the sessions open in (WaveCraft: SoundCraft with multi-sampled instruments), in /Applications. Untick to keep a copy you already have.">
-        <pkg-ref id="com.seeingsites.suno2daw.soundcraft"/>
+        <pkg-ref id="com.seeingsites.song2daw.soundcraft"/>
     </choice>
-    <pkg-ref id="com.seeingsites.suno2daw">suno2daw-core.pkg</pkg-ref>
-    <pkg-ref id="com.seeingsites.suno2daw.soundcraft">soundcraft-app.pkg</pkg-ref>
+    <pkg-ref id="com.seeingsites.song2daw">song2daw-core.pkg</pkg-ref>
+    <pkg-ref id="com.seeingsites.song2daw.soundcraft">soundcraft-app.pkg</pkg-ref>
 </installer-gui-script>

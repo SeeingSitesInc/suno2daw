@@ -1,10 +1,10 @@
-"""Synthetic benchmark: known MIDI -> rendered stems (SoundCraft) -> suno2daw -> score against the truth.
+"""Synthetic benchmark: known MIDI -> rendered stems (SoundCraft) -> song2daw -> score against the truth.
 
     python bench/synthetic.py --soundcraft /path/to/soundcraft-cli --work /tmp/bench
 
 Writes a 16-bar arrangement (drums, bass, keys, synth arp, lead "vocal" line) at 104 BPM, renders every
 part to its own stem with SoundCraft's built-in instruments, starting OFFSET seconds in (so the first
-downbeat is not at 0), runs the full suno2daw pipeline on those stems and prints note-level precision,
+downbeat is not at 0), runs the full song2daw pipeline on those stems and prints note-level precision,
 recall and F1 for each part. A note counts as found when its pitch matches and its onset is within
 TOL beats (an eighth of a beat by default) on the session grid.
 
@@ -21,10 +21,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if not __import__("os").environ.get("SUNO2DAW_USE_INSTALLED"):  # benchmark an installed copy instead
+if not __import__("os").environ.get("SONG2DAW_USE_INSTALLED"):  # benchmark an installed copy instead
     sys.path.insert(0, str(ROOT / "src"))
 
-from suno2daw.notes import DRUM_CHANNEL, PPQ, BeatNote, write_midi  # noqa: E402
+from song2daw.notes import DRUM_CHANNEL, PPQ, BeatNote, write_midi  # noqa: E402
 
 BPM = 104.0
 OFFSET = 0.73  # seconds of silence before the first downbeat
@@ -162,7 +162,7 @@ def main() -> None:
     parts = song()
     stems = render_stems(args.soundcraft, args.work, parts)
 
-    from suno2daw.pipeline import Options, run
+    from song2daw.pipeline import Options, run
     out = args.work / "project"
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
     if args.from_mix:
@@ -175,7 +175,7 @@ def main() -> None:
                "tempo": {"truth": BPM, "detected": a["bpm"]},
                "first_downbeat": {"truth": OFFSET, "detected": a["first_downbeat"]},
                "key": a["key"], "parts": {}}
-    shift = 4.0  # suno2daw's one-bar lead-in
+    shift = 4.0  # song2daw's one-bar lead-in
     by_role = {p["part"]: p for p in report["parts"] if p["midi"]}
     for name, truth in parts.items():
         if args.from_mix:

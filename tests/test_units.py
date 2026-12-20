@@ -8,14 +8,14 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from suno2daw import analyze as an
-from suno2daw.build import Part, SessionPlan, audio_offset_seconds
-from suno2daw.clean import (clean_part, key_snap, merge_fragments, monophonic, quantize, remove_overtones,
+from song2daw import analyze as an
+from song2daw.build import Part, SessionPlan, audio_offset_seconds
+from song2daw.clean import (clean_part, key_snap, merge_fragments, monophonic, quantize, remove_overtones,
                             retime)
-from suno2daw.ears import analyse, compare
-from suno2daw.notes import BeatNote, Note, read_midi_seconds, write_midi
-from suno2daw.roles import ROLES, find_stems, role_for_stem
-from suno2daw.transcribe import CLOSED_HAT, KICK, SNARE, transcribe_drums
+from song2daw.ears import analyse, compare
+from song2daw.notes import BeatNote, Note, read_midi_seconds, write_midi
+from song2daw.roles import ROLES, find_stems, role_for_stem
+from song2daw.transcribe import CLOSED_HAT, KICK, SNARE, transcribe_drums
 
 A = an.Analysis(bpm=120.0, first_downbeat=0.3, beats_per_bar=4, key="A minor", key_confidence=0.9, duration=10)
 
@@ -178,7 +178,7 @@ def test_lufs_calibration(tmp_path):
 
 
 def test_finish_message_points_at_what_to_open(tmp_path):
-    from suno2daw.cli import finish_message
+    from song2daw.cli import finish_message
 
     full = finish_message(tmp_path, {"session": "s", "preview": "p", "daw_export": "d"})
     assert "song.scraft" in full and "renders/preview.wav" in full and "daw-export/" in full
@@ -188,7 +188,7 @@ def test_finish_message_points_at_what_to_open(tmp_path):
 
 
 def test_unknown_parts_are_refused_before_separation(tmp_path):
-    from suno2daw.pipeline import Options, check_parts, run
+    from song2daw.pipeline import Options, check_parts, run
 
     check_parts({"drums", "bass"})
     check_parts(None)

@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from suno2daw import instruments as lib
-from suno2daw import sfz
+from song2daw import instruments as lib
+from song2daw import sfz
 
 SR = 22050
 
@@ -132,8 +132,8 @@ def test_library_lookup_prefers_the_full_render(tmp_path, monkeypatch):
         (root / id_ / "instrument.sfz").write_text("<region> sample=x.flac\n")
         (root / id_ / "instrument.json").write_text(json.dumps({"name": id_, "sfz": "instrument.sfz",
                                                                 "starter": starter}))
-    monkeypatch.setenv("SUNO2DAW_LIBRARY", str(tmp_path / "lib"))
-    monkeypatch.setenv("SUNO2DAW_STARTER", str(tmp_path / "starter"))
+    monkeypatch.setenv("SONG2DAW_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SONG2DAW_STARTER", str(tmp_path / "starter"))
     fake(tmp_path / "starter", "growlybass", True)
     fake(tmp_path / "starter", "muldjord-kit", True)
     assert lib.choose("bass").starter and lib.choose("drums").id == "muldjord-kit"
@@ -155,3 +155,12 @@ def test_catalog_is_consistent():
         assert part in e.roles and e.starter, id_
     for e in lib.CATALOG:
         assert re.fullmatch(r"[0-9a-f]{40}", e.commit) and e.sfz.endswith(".sfz") and e.license
+
+
+def test_old_env_names_still_work(monkeypatch, tmp_path):
+    from song2daw import instruments as lib
+    monkeypatch.delenv("SONG2DAW_LIBRARY", raising=False)
+    monkeypatch.setenv("SUNO2DAW_LIBRARY", str(tmp_path / "old"))
+    assert lib.library_dir() == tmp_path / "old"
+    monkeypatch.setenv("SONG2DAW_LIBRARY", str(tmp_path / "new"))
+    assert lib.library_dir() == tmp_path / "new"

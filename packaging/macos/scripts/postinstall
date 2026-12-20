@@ -1,6 +1,6 @@
 #!/bin/sh
 # Put the commands on PATH.
 mkdir -p /usr/local/bin
-ln -sf /opt/suno2daw/bin/suno2daw /usr/local/bin/suno2daw
-ln -sf /opt/suno2daw/bin/soundcraft-cli /usr/local/bin/soundcraft-cli
+ln -sf /opt/song2daw/bin/song2daw /usr/local/bin/song2daw
+ln -sf /opt/song2daw/bin/soundcraft-cli /usr/local/bin/soundcraft-cli
 exit 0

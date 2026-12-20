@@ -2,7 +2,7 @@
 
 Each catalog entry names an SFZ instrument in a public git repository, pinned to a commit. Getting
 one downloads the instrument file, its includes and only the recordings that sound with the
-controls at their defaults, then renders it (see :mod:`suno2daw.sfz`): the regions that play
+controls at their defaults, then renders it (see :mod:`song2daw.sfz`): the regions that play
 together (several microphones of one drum hit, say) are mixed into one recording, round robins
 and keyswitched articulations other than the default are left out, and the result is written as a
 flat SFZ with FLAC recordings. Any SFZ player reads it; WaveCraft's sampler loads it with
@@ -10,11 +10,11 @@ flat SFZ with FLAC recordings. Any SFZ player reads it; WaveCraft's sampler load
 
 Two places hold instruments:
 
-- the **library** (``suno2daw instruments get``): full renders, in the user's data folder
-  (``$SUNO2DAW_LIBRARY`` to move it);
+- the **library** (``song2daw instruments get``): full renders, in the user's data folder
+  (``$SONG2DAW_LIBRARY`` to move it);
 - the **starter set** shipped with the installers: the default instrument for each part, thinned
   (fewer velocity layers, shorter recordings) to keep the download small. It is found next to the
-  bundled Python, or at ``$SUNO2DAW_STARTER``.
+  bundled Python, or at ``$SONG2DAW_STARTER``.
 
 A full render in the library wins over the starter copy of the same instrument.
 """
@@ -44,7 +44,7 @@ TARGET_RMS_DB = -20.0  # level of a rendered instrument's loudest layer (first s
 class Entry:
     id: str
     name: str
-    roles: tuple[str, ...]  # suno2daw parts it suits: drums, bass, piano, guitar, other, vocals
+    roles: tuple[str, ...]  # song2daw parts it suits: drums, bass, piano, guitar, other, vocals
     repo: str  # owner/name on GitHub
     commit: str
     sfz: str  # path of the instrument file in the repository
@@ -148,22 +148,33 @@ DEFAULTS = {"drums": "muldjord-kit", "bass": "growlybass", "piano": "splendid-gr
 # -- where instruments live -------------------------------------------------------------------
 
 
-def library_dir() -> Path:
-    if os.environ.get("SUNO2DAW_LIBRARY"):
-        return Path(os.environ["SUNO2DAW_LIBRARY"]).expanduser()
+def env(name: str) -> str | None:
+    """``$SONG2DAW_<name>``, or the ``$SUNO2DAW_<name>`` it was called before the rename."""
+    return os.environ.get(f"SONG2DAW_{name}") or os.environ.get(f"SUNO2DAW_{name}") or None
+
+
+def _data_root(app: str) -> Path:
     home = Path.home()
     if sys.platform == "darwin":
-        return home / "Library/Application Support/suno2daw/instruments"
+        return home / "Library/Application Support" / app
     if os.name == "nt":
-        return Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local")) / "suno2daw/instruments"
-    return Path(os.environ.get("XDG_DATA_HOME", home / ".local/share")) / "suno2daw/instruments"
+        return Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local")) / app
+    return Path(os.environ.get("XDG_DATA_HOME", home / ".local/share")) / app
+
+
+def library_dir() -> Path:
+    if env("LIBRARY"):
+        return Path(env("LIBRARY")).expanduser()
+    new = _data_root("song2daw") / "instruments"
+    old = _data_root("suno2daw") / "instruments"  # instruments installed before the rename
+    return old if old.is_dir() and not new.exists() else new
 
 
 def starter_dirs() -> list[Path]:
-    """Where a bundled starter set may be: $SUNO2DAW_STARTER, then next to the bundled Python."""
+    """Where a bundled starter set may be: $SONG2DAW_STARTER, then next to the bundled Python."""
     out = []
-    if os.environ.get("SUNO2DAW_STARTER"):
-        out.append(Path(os.environ["SUNO2DAW_STARTER"]).expanduser())
+    if env("STARTER"):
+        out.append(Path(env("STARTER")).expanduser())
     prefix = Path(sys.prefix).resolve()
     out += [prefix.parent / "instruments", prefix / "instruments", prefix.parent.parent / "instruments"]
     return out
@@ -240,7 +251,7 @@ class Fetcher:
         if dest.is_file():
             return dest
         dest.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(raw_url(self.entry, path), headers={"User-Agent": "suno2daw"})
+        req = urllib.request.Request(raw_url(self.entry, path), headers={"User-Agent": "song2daw"})
         tmp = dest.with_name(dest.name + ".part")
         for attempt in range(4):
             try:
@@ -267,7 +278,7 @@ class Fetcher:
 
 
 class LocalSource:
-    """An SFZ instrument already on disk (``suno2daw instruments add``)."""
+    """An SFZ instrument already on disk (``song2daw instruments add``)."""
 
     def __init__(self, root: Path):
         self.cache = root
@@ -488,7 +499,7 @@ def render(source, sfz_path: str, out: Path, *, name: str, thin: Thin | None = N
         shutil.rmtree(tmp, ignore_errors=True)
 
     env = next((r[2]["env"] for r in rendered if r[2]["env"]), {})
-    lines = [f"// {name}: rendered by suno2daw (controls at their defaults)",
+    lines = [f"// {name}: rendered by song2daw (controls at their defaults)",
              "// " + (meta or {}).get("credit", ""), "<global>"]
     lines += [f"{k}={v:g}" for k, v in env.items()]
     for k, file, info in rendered:
@@ -524,7 +535,7 @@ def get(id_: str, *, dest: Path | None = None, starter: bool = False, keep_cache
     """Download and render one catalog instrument into the library (or ``dest``)."""
     e = BY_ID.get(id_)
     if e is None:
-        raise KeyError(f"no instrument {id_!r}: see `suno2daw instruments list`")
+        raise KeyError(f"no instrument {id_!r}: see `song2daw instruments list`")
     root = dest or library_dir()
     out = root / e.id
     cache = root / ".cache" / e.repo.replace("/", "__") / e.commit
@@ -569,7 +580,7 @@ def build_starter(dest: Path, *, log: Callable[[str], None] = print) -> list[dic
 
 def _write_credits(root: Path) -> None:
     lines = ["# Instruments", "",
-             "Rendered by suno2daw from these free sample libraries. Keep this file with music",
+             "Rendered by song2daw from these free sample libraries. Keep this file with music",
              "you distribute that uses a CC-BY instrument: the license asks for the credit.", ""]
     for sub in sorted(root.iterdir()) if root.is_dir() else []:
         got = _installed_in(root, sub.name)

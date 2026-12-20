@@ -1,4 +1,4 @@
-"""Command line: ``suno2daw run|analyze|ears|compare|instruments``."""
+"""Command line: ``song2daw run|analyze|ears|compare|instruments``."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ def finish_message(out: Path, report: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="suno2daw", description=__doc__)
-    ap.add_argument("--version", action="version", version=f"suno2daw {__version__}")
+    ap = argparse.ArgumentParser(prog="song2daw", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"song2daw {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="song (or stems) -> MIDI -> SoundCraft session + Claude Code project")
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--instruments", choices=("auto", "library", "synth"), default="auto",
                    help="sampled instruments from the library (auto: when the DAW can load them) or synths")
     r.add_argument("--instrument", action="append", default=[], metavar="PART=ID",
-                   help="instrument for a part, e.g. bass=swagbass (see `suno2daw instruments list`)")
+                   help="instrument for a part, e.g. bass=swagbass (see `song2daw instruments list`)")
 
     a = sub.add_parser("analyze", help="tempo, downbeat and key of a song")
     a.add_argument("song", type=Path)
@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "doctor":
             return doctor()
     except (RuntimeError, ValueError, FileNotFoundError, KeyError) as err:
-        print(f"suno2daw: {err}", file=sys.stderr)
+        print(f"song2daw: {err}", file=sys.stderr)
         return 1
     return 0
 
@@ -176,7 +176,7 @@ def _pairs(items: list[str]) -> dict[str, str]:
     for it in items:
         part, sep, id_ = it.partition("=")
         if not sep or not part or not id_:
-            raise SystemExit(f"suno2daw: --instrument wants PART=ID, got {it!r}")
+            raise SystemExit(f"song2daw: --instrument wants PART=ID, got {it!r}")
         out[part.strip()] = id_.strip()
     return out
 
@@ -195,7 +195,7 @@ def instruments_cmd(args) -> int:
             print(f"{mark} {r['id']:<24} {r['name']:<34} {r['license']:<14} {','.join(r['parts'])}{default}")
             if r["path"]:
                 print(f"           {r['path']}")
-        print(f"\nlibrary: {lib.library_dir()}  (get more with `suno2daw instruments get ID`)", file=sys.stderr)
+        print(f"\nlibrary: {lib.library_dir()}  (get more with `song2daw instruments get ID`)", file=sys.stderr)
     elif args.icmd == "get":
         ids = list(args.ids)
         if args.defaults:
@@ -241,12 +241,12 @@ def doctor() -> int:
         ok &= good
         print(f"[{'ok' if good else 'MISSING'}] {what}" + ("" if good or not fix else f"  ->  {fix}"))
 
-    print(f"suno2daw {__version__}, Python {platform.python_version()} on {platform.system()} {platform.machine()}")
+    print(f"song2daw {__version__}, Python {platform.python_version()} on {platform.system()} {platform.machine()}")
     line(sys.version_info[:2] in ((3, 10), (3, 11)), "Python 3.10 or 3.11", "Basic Pitch needs 3.10/3.11")
     line(importlib.util.find_spec("basic_pitch") is not None, "Basic Pitch (pitched transcription)",
-         "pip install 'suno2daw[transcribe]'")
+         "pip install 'song2daw[transcribe]'")
     line(importlib.util.find_spec("demucs") is not None, "Demucs (stem separation)",
-         "pip install 'suno2daw[separate]', or always pass --stems")
+         "pip install 'song2daw[separate]', or always pass --stems")
     from .session import find_cli
     try:
         cli = find_cli()
@@ -260,9 +260,9 @@ def doctor() -> int:
     full = len(defaults) == len(lib.DEFAULTS)
     print(f"[{'ok' if full else 'note'}] sampled instruments: {len(defaults)} of {len(lib.DEFAULTS)} part defaults "
           f"installed, {len(have)} in all" + ("" if full else
-          "  ->  suno2daw instruments get --defaults (until then those parts use synths)"))
+          "  ->  song2daw instruments get --defaults (until then those parts use synths)"))
     import os
-    models = os.environ.get("SUNO2DAW_MODELS")
+    models = lib.env("MODELS")
     if models:
         # Hugging Face stores weights as hash-named blobs: count real files over 10 MB.
         weights = [f for f in Path(models).rglob("*")

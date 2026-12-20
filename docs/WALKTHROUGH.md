@@ -12,19 +12,19 @@ Time: about 10 minutes to install once, then 1-3 minutes per song to convert.
 
 ### Mac: the installer
 
-1. Download `suno2daw-<version>-macos-arm64.pkg` (Apple silicon: M1 or later) or
-   `suno2daw-<version>-macos-x86_64.pkg` (Intel) from the
-   [latest release](https://github.com/SeeingSites/suno2daw/releases/latest).
+1. Download `song2daw-<version>-macos-arm64.pkg` (Apple silicon: M1 or later) or
+   `song2daw-<version>-macos-x86_64.pkg` (Intel) from the
+   [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest).
 2. Open it. If macOS says it "can't be opened because Apple cannot check it for malicious software",
    right-click (or Control-click) the file, choose **Open**, then **Open** again. The package isn't
    signed with an Apple Developer ID yet.
 3. Click through the installer. You can untick **SoundCraft** if you already have it.
 
 It installs:
-- **suno2daw** in `/opt/suno2daw`, with its own Python, the separation model and the transcription
+- **song2daw** in `/opt/song2daw`, with its own Python, the separation model and the transcription
   model, so it works offline.
 - **SoundCraft**, the open-source DAW, in `/Applications`.
-- The `suno2daw` and `soundcraft-cli` commands in `/usr/local/bin`.
+- The `song2daw` and `soundcraft-cli` commands in `/usr/local/bin`.
 
 It needs about 1.5 GB.
 
@@ -33,24 +33,24 @@ It needs about 1.5 GB.
 Open **Terminal** and paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SeeingSites/suno2daw/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash
 ```
 
-Everything goes into `~/.suno2daw`, and SoundCraft into `/Applications` (or `~/Applications`).
+Everything goes into `~/.song2daw`, and SoundCraft into `/Applications` (or `~/Applications`).
 
 ### Windows 10 or 11
 
-1. Download `suno2daw-<version>-windows-x64-setup.exe` from the
-   [latest release](https://github.com/SeeingSites/suno2daw/releases/latest). It also runs on ARM PCs
+1. Download `song2daw-<version>-windows-x64-setup.exe` from the
+   [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest). It also runs on ARM PCs
    (Snapdragon), through Windows' built-in x64 emulation.
 2. Run it. If Windows SmartScreen says it "protected your PC", click **More info**, then **Run anyway**:
    the installer isn't code-signed yet. It needs no admin rights.
 3. When it finishes, open a **new** PowerShell or Command Prompt window (the old ones don't see the
    new `PATH` yet).
 
-It installs everything into `%LOCALAPPDATA%\Programs\suno2daw` and adds **SoundCraft (suno2daw)** to
+It installs everything into `%LOCALAPPDATA%\Programs\song2daw` and adds **SoundCraft (song2daw)** to
 the Start menu. Uninstall it from Settings > Apps. Prefer no installer? Unzip
-`suno2daw-<version>-windows-x64.zip` anywhere and run `bin\suno2daw.cmd`.
+`song2daw-<version>-windows-x64.zip` anywhere and run `bin\song2daw.cmd`.
 
 On Windows, paths look like `C:\Users\you\Music\my-song.mp3` instead of `~/Music/my-song.mp3`. The
 commands are otherwise the same.
@@ -61,22 +61,22 @@ Ubuntu, Debian, Mint, Pop!_OS: download the `.deb` for your machine (`x86_64` fo
 for ARM, like a Raspberry Pi 5) and install it:
 
 ```sh
-sudo apt install ./suno2daw-<version>-linux-x86_64.deb
+sudo apt install ./song2daw-<version>-linux-x86_64.deb
 ```
 
 Any other distribution (glibc 2.35 or newer), no root needed:
 
 ```sh
-tar -xzf suno2daw-<version>-linux-x86_64.tar.gz
-./suno2daw-<version>-linux-x86_64/install.sh       # into ~/.local; remove with ~/.local/share/suno2daw/uninstall.sh
+tar -xzf song2daw-<version>-linux-x86_64.tar.gz
+./song2daw-<version>-linux-x86_64/install.sh       # into ~/.local; remove with ~/.local/share/song2daw/uninstall.sh
 ```
 
-Both add **SoundCraft (suno2daw)** to your app menu.
+Both add **SoundCraft (song2daw)** to your app menu.
 
 ### Check
 
 ```sh
-suno2daw doctor
+song2daw doctor
 ```
 
 Every line should say `[ok]`, and the last one `ready`. If one says `MISSING`, it tells you what to do.
@@ -100,7 +100,7 @@ Works best on:
 ## 3. Convert
 
 ```sh
-suno2daw run ~/Downloads/my-song.mp3 -o ~/Music/my-song
+song2daw run ~/Downloads/my-song.mp3 -o ~/Music/my-song
 ```
 
 What happens, and what it prints:
@@ -127,12 +127,12 @@ You get the folder `~/Music/my-song/`:
 Useful options:
 
 ```sh
-suno2daw run song.mp3 -o out --bpm 87              # the tempo was detected as double or half
-suno2daw run song.mp3 -o out --snap-key            # force notes into the detected key
-suno2daw run song.mp3 -o out --quantize 0.7        # 70 % quantize: keeps some human feel
-suno2daw run song.mp3 -o out --parts drums,bass    # only some parts
-suno2daw run --stems ~/Downloads/my-song-stems -o out   # if you have stems
-suno2daw run song.mp3 --stems stems/ -o out        # stems, plus the full mix as the reference
+song2daw run song.mp3 -o out --bpm 87              # the tempo was detected as double or half
+song2daw run song.mp3 -o out --snap-key            # force notes into the detected key
+song2daw run song.mp3 -o out --quantize 0.7        # 70 % quantize: keeps some human feel
+song2daw run song.mp3 -o out --parts drums,bass    # only some parts
+song2daw run --stems ~/Downloads/my-song-stems -o out   # if you have stems
+song2daw run song.mp3 --stems stems/ -o out        # stems, plus the full mix as the reference
 ```
 
 Stem files are recognised by name: drums, bass, vocals/vox, piano/keys, guitar, other/synth/pad/strings.
@@ -151,9 +151,9 @@ Stem files are recognised by name: drums, bass, vocals/vox, piano/keys, guitar, 
    - **Vocals** plays the real vocal audio. It is usually the part worth keeping.
    - **Instruments.** With WaveCraft, each part plays a sampled instrument: a drum kit, an electric
      bass, a grand piano, a guitar, strings, and a flute for the vocal melody.
-     - Run `suno2daw instruments list` to see the others.
+     - Run `song2daw instruments list` to see the others.
      - To change one, run the conversion again with `--instrument bass=swagbass`.
-     - For the full versions of the instruments (bigger downloads), run `suno2daw instruments get --defaults`.
+     - For the full versions of the instruments (bigger downloads), run `song2daw instruments get --defaults`.
    - Space plays and stops. Select a MIDI clip to see and edit its notes in the MIDI Editor under the
      tracks. Cmd-= switches between the Edit and Mix windows.
 
@@ -162,13 +162,13 @@ Stem files are recognised by name: drums, bass, vocals/vox, piano/keys, guitar, 
 ### 4b. Or open it in a browser
 
 SoundCraft also runs in a web browser, on a computer, an iPad or a phone, with nothing to install:
-**https://seeingsites.github.io/suno2daw/**. Everything runs on your device; nothing is uploaded.
+**https://seeingsites.github.io/song2daw/**. Everything runs on your device; nothing is uploaded.
 
 A browser can't open a folder, so pack the project into one file first:
 
 ```sh
 cd ~/Music/my-song
-suno2daw bundle song.scraft          # writes song.scraftz: the session plus its audio
+song2daw bundle song.scraft          # writes song.scraftz: the session plus its audio
 ```
 
 Send `song.scraftz` to the device (AirDrop, iCloud Drive, email), open the site, click once (browsers
@@ -199,7 +199,7 @@ only start sound after a click or tap), then File > Open Session... and pick it,
 
 The song folder is also a ready-made project for AI coding agents. They read `AGENTS.md` (or
 `CLAUDE.md`), edit the session with commands, render it, and check the result against the original
-with `suno2daw compare`. They can't listen, so that comparison is how they hear.
+with `song2daw compare`. They can't listen, so that comparison is how they hear.
 
 ### Claude Code
 
@@ -217,7 +217,7 @@ asked. Then, for example:
 
 ### Grok Build, Codex, Gemini CLI, or any agent that can run commands
 
-No MCP is needed: everything works through `suno2daw` commands in the shell.
+No MCP is needed: everything works through `song2daw` commands in the shell.
 
 ```sh
 cd ~/Music/my-song
@@ -234,15 +234,15 @@ exists, measure after every change. It also has verified command examples for ev
 an order of work. You can do the same steps yourself:
 
 ```sh
-suno2daw inspect song.scraft                       # what's in the session
-suno2daw notes song.scraft Bass                    # the bass notes
-suno2daw edit song.scraft 'mix.volume={"tracks":["Keys"],"db":-8}' --bounce renders/v2.wav
-suno2daw compare renders/v2.wav song.wav           # how it compares with the original
-suno2daw undo song.scraft                          # take the last edit back
+song2daw inspect song.scraft                       # what's in the session
+song2daw notes song.scraft Bass                    # the bass notes
+song2daw edit song.scraft 'mix.volume={"tracks":["Keys"],"db":-8}' --bounce renders/v2.wav
+song2daw compare renders/v2.wav song.wav           # how it compares with the original
+song2daw undo song.scraft                          # take the last edit back
 ```
 
 To let an agent do the whole thing, conversion included, from your music folder: "Read
-https://github.com/SeeingSites/suno2daw/blob/main/AGENTS.md and turn ~/Downloads/my-song.mp3 into a
+https://github.com/SeeingSitesInc/song2daw/blob/main/AGENTS.md and turn ~/Downloads/my-song.mp3 into a
 produced track."
 
 ---
@@ -250,9 +250,9 @@ produced track."
 ## 7. Deliver
 
 ```sh
-suno2daw edit song.scraft --bounce renders/final.wav 'mix.volume={"tracks":["Keys"],"db":-8}'   # any last edit, plus the render
-suno2daw edit song.scraft 'file.bounce_stems={"dir":"'"$PWD"'/renders/stems"}'                 # one file per track
-suno2daw edit song.scraft 'file.export_midi={"path":"'"$PWD"'/renders/song.mid"}'              # all MIDI in one file
+song2daw edit song.scraft --bounce renders/final.wav 'mix.volume={"tracks":["Keys"],"db":-8}'   # any last edit, plus the render
+song2daw edit song.scraft 'file.bounce_stems={"dir":"'"$PWD"'/renders/stems"}'                 # one file per track
+song2daw edit song.scraft 'file.export_midi={"path":"'"$PWD"'/renders/song.mid"}'              # all MIDI in one file
 ```
 
 Or in SoundCraft: File > Bounce Mix / Bounce Stems / Export MIDI.
@@ -267,14 +267,14 @@ that depends on the generator's terms and your plan.
 | Problem | Fix |
 |---|---|
 | macOS blocks the installer | Right-click it, then Open. Or System Settings > Privacy & Security > Open Anyway |
-| `suno2daw: command not found` | Open a new Terminal window. After the script install, add `~/.local/bin` to PATH (the installer prints how) |
+| `song2daw: command not found` | Open a new Terminal window. After the script install, add `~/.local/bin` to PATH (the installer prints how) |
 | Tempo is double or half | `--bpm` with the right value |
 | Everything is shifted by a beat | The downbeat was misread. Shift the MIDI in the DAW, or rerun with `--bpm` |
 | A part is missing | It was quieter than the gate. Try `--stem-gate -40` |
 | Too many wrong notes in one part | Use its `Ref` stem to fix it by ear or with an agent, or try `--quantize 0.7` and `--snap-key` |
 | `can't decode song.m4a` | `brew install ffmpeg`, or convert it to WAV first |
 | Tempo drifts against the original | The song isn't at a steady tempo. The grid assumes a fixed one |
-| Agent edits went wrong | `suno2daw undo song.scraft` (repeat to go further back) |
+| Agent edits went wrong | `song2daw undo song.scraft` (repeat to go further back) |
 
-Uninstall: `sudo /opt/suno2daw/uninstall.sh` (add `--soundcraft` to remove SoundCraft too), or for the
-script install, delete `~/.suno2daw` and `~/.local/bin/suno2daw`.
+Uninstall: `sudo /opt/song2daw/uninstall.sh` (add `--soundcraft` to remove SoundCraft too), or for the
+script install, delete `~/.song2daw` and `~/.local/bin/song2daw`.

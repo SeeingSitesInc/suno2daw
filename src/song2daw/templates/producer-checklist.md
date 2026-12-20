@@ -26,6 +26,6 @@ Work top to bottom. Bounce and compare after each stage.
 - Pan: keep kick, snare, bass and vocal in the centre, and spread the other parts.
 
 ## 5. Master and deliver
-- A `maximizer` on the master path, to reach the reference loudness (`suno2daw compare` tells you the gap).
+- A `maximizer` on the master path, to reach the reference loudness (`song2daw compare` tells you the gap).
 - Bounce `renders/final.wav` and stems (`file.bounce_stems`), export MIDI (`file.export_midi`), and save.
 - Report what changed and what still sounds unlike the original.

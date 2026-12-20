@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from suno2daw import session as ss
+from song2daw import session as ss
 
 # Opens the session (JSON), appends each --cmd to its "log", saves it back; a command "fail" exits 1.
 FAKE_CLI = """
@@ -80,3 +80,15 @@ def test_a_failed_edit_changes_nothing_and_adds_no_undo_step(cli, song):
     assert log(song) == ["a"]
     ss.undo(song)
     assert log(song) == []
+
+
+def test_undo_finds_backups_made_before_the_rename(tmp_path):
+    from song2daw import session as sess
+    s = tmp_path / "song.scraft"
+    s.write_text("{}")
+    old = tmp_path / ".suno2daw-backups"
+    old.mkdir()
+    (old / "song-20260101-000000-000000000.scraft").write_text("{}")
+    assert [p.parent.name for p in sess._backups(s)] == [".suno2daw-backups"]
+    new = sess.backup(s)
+    assert sess._backups(s)[-1] == new

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # song2daw installer for macOS (Apple silicon or Intel), no admin rights needed:
-#     curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/suno2daw/main/scripts/install-macos.sh | bash
 #
 # Installs into ~/.song2daw (its own Python 3.11, song2daw, Demucs, Basic Pitch, the separation model),
 # puts `song2daw` in ~/.local/bin, and installs SoundCraft.app (official signed release) into
@@ -18,7 +18,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = "Darwin" ] || die "this installer is for macOS (see README for Linux)"
 HOME_DIR="${SONG2DAW_HOME:-$HOME/.song2daw}"
-SOURCE="${SONG2DAW_SOURCE:-git+https://github.com/SeeingSitesInc/song2daw}"
+SOURCE="${SONG2DAW_SOURCE:-git+https://github.com/SeeingSitesInc/suno2daw}"
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$HOME_DIR" "$BIN_DIR"
 

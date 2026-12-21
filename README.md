@@ -15,7 +15,7 @@ Not affiliated with Suno or ArtCraft.
 
 ## Install
 
-Download the installer for your computer from the [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest).
+Download the installer for your computer from the [latest release](https://github.com/SeeingSitesInc/suno2daw/releases/latest).
 Each one bundles everything: its own Python, the separation and transcription models (so it works
 offline), ffmpeg, a starter set of sampled instruments, and [WaveCraft](https://github.com/SeeingSites/WaveCraft),
 the open-source DAW the sessions open in: a fork of [SoundCraft](https://github.com/storytold/soundcraft)
@@ -35,13 +35,13 @@ click **More info → Run anyway**.
 **Mac without admin rights:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/suno2daw/main/scripts/install-macos.sh | bash
 ```
 
 **From source** (Python 3.10 or 3.11; Basic Pitch doesn't support 3.12+ yet):
 
 ```sh
-pip install "song2daw[all] @ git+https://github.com/SeeingSitesInc/song2daw"
+pip install "song2daw[all] @ git+https://github.com/SeeingSitesInc/suno2daw"
 ./scripts/install-soundcraft.sh      # builds soundcraft-cli (needs Rust; on Linux also libasound2-dev)
 ```
 
@@ -111,7 +111,7 @@ library folder (`song2daw instruments path`) lists the credits.
 ## Try SoundCraft in a browser
 
 SoundCraft has a browser version. This repository publishes it on GitHub Pages:
-**https://seeingsites.github.io/song2daw/** (on a phone, tablet or any computer; nothing is uploaded).
+**https://seeingsitesinc.github.io/suno2daw/** (on a phone, tablet or any computer; nothing is uploaded).
 Run `song2daw bundle song.scraft` in a project folder and open the `song.scraftz` it writes there with
 File > Open Session. See [the walkthrough](docs/WALKTHROUGH.md#4b-or-open-it-in-a-browser).
 

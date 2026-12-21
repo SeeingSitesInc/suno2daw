@@ -211,7 +211,7 @@ def build_deb(stage: Path, ver: str, arch: str, out: Path, work: Path) -> None:
         f"Package: song2daw\nVersion: {ver}\nArchitecture: {arch}\nMaintainer: SeeingSites\n"
         f"Installed-Size: {size_kb}\nSection: sound\nPriority: optional\n"
         "Depends: libc6 (>= 2.35), libgcc-s1, libasound2 | libasound2t64, libxkbcommon0, libvulkan1 | libegl1\n"
-        "Homepage: https://github.com/SeeingSitesInc/song2daw\n"
+        "Homepage: https://github.com/SeeingSitesInc/suno2daw\n"
         "Description: Turn any song into MIDI and a DAW session you can produce\n"
         " Separates a song into stems (Demucs), transcribes them to MIDI (Basic Pitch) and builds a\n"
         " SoundCraft session, with the tools and models bundled so it works offline.\n")

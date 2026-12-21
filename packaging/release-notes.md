@@ -27,4 +27,4 @@ song2daw run my-song.mp3 -o my-song           # a few minutes for a 3-minute son
 
 The full walkthrough, including producing with Claude Code, Grok or other agents, is in
 [docs/WALKTHROUGH.md](https://github.com/@REPO@/blob/main/docs/WALKTHROUGH.md).
-To try SoundCraft in a browser instead: https://seeingsites.github.io/song2daw/
+To try SoundCraft in a browser instead: https://seeingsitesinc.github.io/suno2daw/

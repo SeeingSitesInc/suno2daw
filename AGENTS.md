@@ -16,7 +16,7 @@ song2daw doctor
 
 - Success: the last line is `ready`.
 - `command not found`: on macOS, tell the user to install the `.pkg` from the latest GitHub release, or run
-  `curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash`.
+  `curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/suno2daw/main/scripts/install-macos.sh | bash`.
   Then try `~/.local/bin/song2daw doctor`. Ask before installing software for the user.
 - Any `MISSING` line: do what it says, or tell the user.
 

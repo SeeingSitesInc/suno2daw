@@ -14,7 +14,7 @@ Time: about 10 minutes to install once, then 1-3 minutes per song to convert.
 
 1. Download `song2daw-<version>-macos-arm64.pkg` (Apple silicon: M1 or later) or
    `song2daw-<version>-macos-x86_64.pkg` (Intel) from the
-   [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest).
+   [latest release](https://github.com/SeeingSitesInc/suno2daw/releases/latest).
 2. Open it. If macOS says it "can't be opened because Apple cannot check it for malicious software",
    right-click (or Control-click) the file, choose **Open**, then **Open** again. The package isn't
    signed with an Apple Developer ID yet.
@@ -33,7 +33,7 @@ It needs about 1.5 GB.
 Open **Terminal** and paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/song2daw/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SeeingSitesInc/suno2daw/main/scripts/install-macos.sh | bash
 ```
 
 Everything goes into `~/.song2daw`, and SoundCraft into `/Applications` (or `~/Applications`).
@@ -41,7 +41,7 @@ Everything goes into `~/.song2daw`, and SoundCraft into `/Applications` (or `~/A
 ### Windows 10 or 11
 
 1. Download `song2daw-<version>-windows-x64-setup.exe` from the
-   [latest release](https://github.com/SeeingSitesInc/song2daw/releases/latest). It also runs on ARM PCs
+   [latest release](https://github.com/SeeingSitesInc/suno2daw/releases/latest). It also runs on ARM PCs
    (Snapdragon), through Windows' built-in x64 emulation.
 2. Run it. If Windows SmartScreen says it "protected your PC", click **More info**, then **Run anyway**:
    the installer isn't code-signed yet. It needs no admin rights.
@@ -162,7 +162,7 @@ Stem files are recognised by name: drums, bass, vocals/vox, piano/keys, guitar, 
 ### 4b. Or open it in a browser
 
 SoundCraft also runs in a web browser, on a computer, an iPad or a phone, with nothing to install:
-**https://seeingsites.github.io/song2daw/**. Everything runs on your device; nothing is uploaded.
+**https://seeingsitesinc.github.io/suno2daw/**. Everything runs on your device; nothing is uploaded.
 
 A browser can't open a folder, so pack the project into one file first:
 
@@ -242,7 +242,7 @@ song2daw undo song.scraft                          # take the last edit back
 ```
 
 To let an agent do the whole thing, conversion included, from your music folder: "Read
-https://github.com/SeeingSitesInc/song2daw/blob/main/AGENTS.md and turn ~/Downloads/my-song.mp3 into a
+https://github.com/SeeingSitesInc/suno2daw/blob/main/AGENTS.md and turn ~/Downloads/my-song.mp3 into a
 produced track."
 
 ---

@@ -1,0 +1,66 @@
+name: Tidy artifacts
+
+# Every repository on this account shares one artifact storage allowance. An installer run
+# here uploads about 6 GB, and the release job downloads those files within the hour, so a
+# build from last week is waste: once the allowance is full, uploads fail in *every*
+# repository, not just this one. Retention days alone were not enough, because several runs
+# a day fit inside a week.
+#
+# This keeps the newest few of each artifact and deletes the rest: after every Installers
+# run, once a day, and whenever you run it by hand (Actions -> Tidy artifacts -> Run
+# workflow) with your own number to keep. Published installers live on in their release, so
+# nothing here is the only copy. Anything uploaded in the last hour is left alone, in case a
+# run is still on its way to the release job.
+
+on:
+  workflow_run:
+    workflows: [Installers]
+    types: [completed]
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: How many of each artifact to keep
+        default: "2"
+
+permissions:
+  actions: write
+
+concurrency:
+  group: tidy-artifacts
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    name: Keep the newest, delete the rest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete every artifact but the newest few of each name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ inputs.keep || '2' }}
+        run: |
+          set -euo pipefail
+          # GNU date on Linux, BSD date on macOS.
+          cutoff=$(date -u -d '-60 minutes' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-60M +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | [.id, .name, .created_at, .size_in_bytes] | @tsv' > live.tsv
+          # Newest first within each name; anything past the first $KEEP, and older than the
+          # cutoff, goes.
+          sort -t"$(printf '\t')" -k2,2 -k3,3r live.tsv |
+            awk -F'\t' -v keep="$KEEP" -v cutoff="$cutoff" '++seen[$2] > keep && $3 < cutoff' > old.tsv
+          kept=$(( $(wc -l < live.tsv) - $(wc -l < old.tsv) ))
+          freed=0
+          while IFS=$'\t' read -r id name created size; do
+            if gh api -X DELETE "repos/$REPO/actions/artifacts/$id" >/dev/null; then
+              freed=$((freed + size))
+              echo "deleted $name from $created"
+            fi
+          done < old.tsv
+          {
+            echo "Kept $kept artifacts (the newest $KEEP of each name)."
+            echo ""
+            echo "Deleted $(wc -l < old.tsv), freeing $((freed / 1024 / 1024)) MB."
+          } >> "$GITHUB_STEP_SUMMARY"

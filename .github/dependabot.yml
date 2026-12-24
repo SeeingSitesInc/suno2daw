@@ -1,0 +1,11 @@
+# Keeps the workflows' actions current. The Python dependencies are deliberately capped ranges (numpy>=1.23,<2, setuptools<70): Dependabot would only argue with those caps, and the caps are the point.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns: ["*"]

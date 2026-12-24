@@ -138,6 +138,11 @@ jobs:
       - name: Keep the installer (only after every test above passed)
         uses: actions/upload-artifact@v4
         with:
+          # The release job downloads these within the hour, and a published version lives on in
+          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
+          # days; 107 of them filled the account's artifact storage, and uploads then failed in
+          # every repository on the account.
+          retention-days: 7
           name: installer-macos-${{ matrix.arch }}
           path: dist/*.pkg
           compression-level: 0
@@ -220,6 +225,11 @@ jobs:
       - name: Keep the installer (only after every test above passed)
         uses: actions/upload-artifact@v4
         with:
+          # The release job downloads these within the hour, and a published version lives on in
+          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
+          # days; 107 of them filled the account's artifact storage, and uploads then failed in
+          # every repository on the account.
+          retention-days: 7
           name: installer-linux-${{ matrix.arch }}
           path: |
             dist/*.deb
@@ -282,6 +292,11 @@ jobs:
       - name: Keep the installer (only after every test above passed)
         uses: actions/upload-artifact@v4
         with:
+          # The release job downloads these within the hour, and a published version lives on in
+          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
+          # days; 107 of them filled the account's artifact storage, and uploads then failed in
+          # every repository on the account.
+          retention-days: 7
           name: installer-windows-x64
           path: |
             dist/*-setup.exe

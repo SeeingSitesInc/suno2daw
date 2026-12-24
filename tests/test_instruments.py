@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from song2daw import instruments as lib
@@ -164,3 +165,14 @@ def test_old_env_names_still_work(monkeypatch, tmp_path):
     assert lib.library_dir() == tmp_path / "old"
     monkeypatch.setenv("SONG2DAW_LIBRARY", str(tmp_path / "new"))
     assert lib.library_dir() == tmp_path / "new"
+
+
+@pytest.mark.parametrize("name,id_", [("___.sfz", None), ("tone.sfz", ".."), ("tone.sfz", "../other")])
+def test_adding_an_instrument_cannot_replace_the_library(tmp_path, monkeypatch, name, id_):
+    root = tmp_path / "data" / "instruments"
+    (root / "kept").mkdir(parents=True)
+    monkeypatch.setenv("SONG2DAW_LIBRARY", str(root))
+    (tmp_path / name).write_text("<region> sample=a.wav")
+    with pytest.raises(ValueError, match="can't name an instrument"):
+        lib.add(tmp_path / name, id_, log=lambda m: None)
+    assert (root / "kept").is_dir()

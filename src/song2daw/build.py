@@ -102,8 +102,10 @@ class SessionPlan:
         if self.mix is not None:
             audio_tracks.append((self.mix, "Ref Original Mix", True))
         for path, name, muted in audio_tracks:
-            add("file.import_audio", path=str(path.resolve()), at=offset)
-            add("track.rename", track=path.stem, name=name)
+            # Onto a track made for it: importing on its own names the track after the file, and a stem
+            # called "Bass.wav" would then share its name with the MIDI track "Bass".
+            add("track.new", kind="audio", format="stereo", name=name)
+            add("file.import_audio", path=str(path.resolve()), track=name, at=offset)
             if muted:
                 add("mix.mute", tracks=[name], value=True)
         self.steps = s
@@ -112,7 +114,7 @@ class SessionPlan:
     def write_script(self, path: str | Path) -> Path:
         path = Path(path)
         lines = [f"{cmd} {json.dumps(params, separators=(',', ':'))}" for cmd, params in self.build_steps()]
-        path.write_text("\n".join(lines) + "\n")
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
 

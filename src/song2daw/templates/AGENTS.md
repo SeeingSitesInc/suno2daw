@@ -20,7 +20,7 @@ The session also holds `Verb` (a plate-reverb aux, fed by the `Verb Bus` sends),
 tracks with every original stem and `Ref Original Mix`, and an audible `Vocals` track if the song has
 a voice.
 
-Files: `song.scraft` (the session), `song.wav` (the original, converted), `midi/` (cleaned MIDI),
+Files: `song.scraft` (the session), `$song` (the original, converted), `midi/` (cleaned MIDI),
 `midi/raw/` (before cleanup), `analysis.json`, `renders/` (your bounces go here).
 
 ## Rules
@@ -29,7 +29,7 @@ Files: `song.scraft` (the session), `song.wav` (the original, converted), `midi/
 2. Every `song2daw edit` backs the session up first; `song2daw undo song.scraft` reverts the last edit.
    One `edit` call with several commands is one undo step. If any command in it fails, nothing is saved.
 3. You cannot hear. After each change, bounce and measure:
-   `song2daw compare renders/<name>.wav song.wav`. Act on its notes.
+   `song2daw compare renders/<name>.wav $song`. Act on its notes.
 4. Ask the user before big creative changes: new sections, a different genre, deleting a part.
    Small, reversible fixes and mix moves you can make and then report.
 5. Write files only inside this folder.
@@ -41,7 +41,7 @@ song2daw inspect song.scraft                 # tracks, clip ids, instruments, in
 song2daw notes song.scraft "Bass"            # one track's notes: clip id, then notes by index
 song2daw edit song.scraft 'ID={json}' ['ID={json}' ...] [--bounce renders/x.wav]
 song2daw undo song.scraft
-song2daw compare renders/x.wav song.wav      # loudness, tonal balance, width vs the original
+song2daw compare renders/x.wav $song      # loudness, tonal balance, width vs the original
 song2daw commands                            # every SoundCraft command id with its parameters
 ```
 
@@ -108,7 +108,7 @@ Work in this order. Bounce and compare after each stage.
 3. **Sound design.** Choose an instrument or patch for each part.
 4. **Mix.** Gain-stage so the mix peaks around -6 dBFS. Pan the parts apart, keeping kick, snare, bass
    and vocal centred. Send keys, synths and vocals to the reverb.
-5. **Match the original.** Use `song2daw compare renders/x.wav song.wav` until loudness is within 1 LU and
+5. **Match the original.** Use `song2daw compare renders/x.wav $song` until loudness is within 1 LU and
    no band is off by 3 dB or more, or the user prefers otherwise.
 6. **Deliver.** Bounce `renders/final.wav` and the stems, export the MIDI, then report what you changed and
    what still differs from the original.

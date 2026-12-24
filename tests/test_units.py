@@ -88,6 +88,28 @@ def test_roles_from_filenames(tmp_path):
     assert set(found) == {"vocals", "vocals:2", "other"}
 
 
+def _stems(folder, *names):
+    folder.mkdir()
+    for name in names:
+        (folder / name).write_bytes(b"")
+    return {role: f.name for role, f in find_stems(folder).items()}
+
+
+def test_words_in_the_song_title_do_not_name_the_part(tmp_path):
+    names = [f"Bass Drop ({part}).wav" for part in ("Drums", "Keys", "Synth", "Vocals")]
+    assert _stems(tmp_path / "title", "Bass Drop.wav", *names) == {
+        "drums": "Bass Drop (Drums).wav", "piano": "Bass Drop (Keys).wav",
+        "other": "Bass Drop (Synth).wav", "vocals": "Bass Drop (Vocals).wav"}
+    # Shared words that are the part, not a title, still count.
+    assert set(_stems(tmp_path / "two", "bass amp.wav", "bass di.wav")) == {"bass", "bass:2"}
+    assert set(_stems(tmp_path / "one", "bass.wav")) == {"bass"}
+
+
+def test_an_instrumental_is_a_part_only_without_its_own_instruments(tmp_path):
+    assert set(_stems(tmp_path / "all", "drums.wav", "instrumental.wav", "vocals.wav")) == {"drums", "vocals"}
+    assert set(_stems(tmp_path / "pair", "instrumental.wav", "vocals.wav")) == {"other", "vocals"}
+
+
 def test_fit_grid_ignores_outliers():
     beats = 0.37 + 0.5 * np.arange(40)
     beats[10] += 0.2
@@ -158,8 +180,9 @@ def test_session_steps(tmp_path):
     assert "mix.new_bus" not in cmds  # bass sends nothing, and the vocal has no MIDI
     imp = [json.loads(ln.split(" ", 1)[1]) for ln in lines if ln.startswith("file.import_audio")]
     assert all(p["at"] == {"seconds": pytest.approx(1.7)} for p in imp)
-    renames = [json.loads(ln.split(" ", 1)[1])["name"] for ln in lines if ln.startswith("track.rename")]
-    assert renames == ["Ref Bass", "Vocals"]
+    # Each file goes onto a track made for it, never onto one found by the file's name: "bass" is taken.
+    tracks = [json.loads(ln.split(" ", 1)[1])["name"] for ln in lines if ln.startswith("track.new")]
+    assert tracks == [p["track"] for p in imp] == ["Ref Bass", "Vocals"]
     mutes = [json.loads(ln.split(" ", 1)[1])["tracks"] for ln in lines if ln.startswith("mix.mute")]
     assert mutes == [["Ref Bass"]]  # the vocal stays audible
 

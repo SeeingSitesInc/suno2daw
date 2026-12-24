@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from importlib import resources
@@ -18,7 +19,8 @@ from .build import (Part, SessionPlan, audio_offset_seconds, find_soundcraft_cli
                     run_script)
 from .clean import clean_part, retime
 from .notes import DRUM_CHANNEL, write_midi
-from .roles import ROLES, find_stems, role_of
+from .roles import AUDIO_EXTS, ROLES, find_stems, role_of
+from .session import backup
 from .transcribe import transcribe
 
 
@@ -45,6 +47,31 @@ class Options:
     extra: dict = field(default_factory=dict)
 
 
+_MADE_BY = "converted by song2daw"  # the comment inside every song.wav this module writes
+
+
+def _made_here(path: Path) -> bool:
+    try:
+        with sf.SoundFile(str(path)) as f:
+            return f.comment == _MADE_BY
+    except (OSError, RuntimeError):
+        return False
+
+
+def _song_path(out: Path) -> Path:
+    """Where the converted song goes. A song.wav this module did not write is the user's own (they may
+    have put the project in the folder their song is in), so it is left alone."""
+    dest = out / "song.wav"
+    return dest if not dest.exists() or _made_here(dest) else out / "song-44k.wav"
+
+
+def _write_song(dest: Path, x: np.ndarray, sr: int) -> Path:
+    with sf.SoundFile(str(dest), "w", samplerate=sr, channels=x.shape[1], subtype="PCM_24", format="WAV") as f:
+        f.comment = _MADE_BY
+        f.write(x)
+    return dest
+
+
 def _sum_stems(stems: dict[str, Path], dest: Path) -> Path:
     data, sr = [], None
     for p in stems.values():
@@ -52,13 +79,15 @@ def _sum_stems(stems: dict[str, Path], dest: Path) -> Path:
         if sr is None:
             sr = r
         if r != sr:
-            raise ValueError(f"stems have different sample rates ({p})")
+            from math import gcd
+
+            from scipy.signal import resample_poly
+            x = resample_poly(x, sr // gcd(sr, r), r // gcd(sr, r), axis=0)
         data.append(x[:, :2] if x.shape[1] >= 2 else np.repeat(x, 2, axis=1))
     n = max(len(x) for x in data)
     mix = np.sum([np.pad(x, ((0, n - len(x)), (0, 0))) for x in data], axis=0)
     peak = np.max(np.abs(mix)) or 1.0
-    sf.write(str(dest), mix / max(1.0, peak), sr)
-    return dest
+    return _write_song(dest, mix / max(1.0, peak), sr)
 
 
 def _decode_with_ffmpeg(src: Path, sr: int):
@@ -90,6 +119,8 @@ def prepare_input(src: Path, dest: Path, sr: int = 44100) -> Path:
     import librosa
     if not src.is_file():
         raise FileNotFoundError(f"no such audio file: {src}")
+    if dest.exists() and src.samefile(dest):  # run again on the song.wav an earlier run made
+        return dest
     import warnings
     try:
         with warnings.catch_warnings():  # librosa warns when it falls back to audioread for M4A/AAC
@@ -107,8 +138,33 @@ def prepare_input(src: Path, dest: Path, sr: int = 44100) -> Path:
     if y.shape[-1] < sr:
         raise ValueError(f"{src.name} is shorter than one second")
     peak = float(np.max(np.abs(y))) or 1.0
-    sf.write(str(dest), (y / max(1.0, peak)).T, sr, subtype="PCM_24")
-    return dest
+    return _write_song(dest, (y / max(1.0, peak)).T, sr)
+
+
+def _readable_stems(stems: dict[str, Path], folder: Path) -> dict[str, Path]:
+    """Stems every later step can read: compressed ones (MP3, M4A, ...) are converted to WAV first."""
+    out: dict[str, Path] = {}
+    for key, path in stems.items():
+        if path.suffix.lower() not in (".wav", ".aif", ".aiff", ".flac"):
+            folder.mkdir(parents=True, exist_ok=True)
+            taken = {p.name.lower() for p in out.values()}
+            name = path.stem if f"{path.stem}.wav".lower() not in taken else f"{path.stem} {key.replace(':', ' ')}"
+            path = prepare_input(path, folder / f"{name}.wav")
+        out[key] = path
+    return out
+
+
+def _clear_earlier_parts(out: Path, inputs: set[Path]) -> None:
+    """Remove the per-part files an earlier run into this folder wrote, so a part this run leaves out (or
+    one at another tempo) is not mixed in. Only files with the names this module gives them, and none of
+    this run's own ``inputs``."""
+    names = "|".join(role.name for role in ROLES.values())
+    ours = re.compile(rf"(Stem - )?({names})( \d+)?\.(mid|wav)")
+    for folder in ("midi", "midi/raw", "daw-export/midi", "daw-export/audio"):
+        if (out / folder).is_dir():
+            for f in (out / folder).iterdir():
+                if ours.fullmatch(f.name) and f not in inputs:
+                    f.unlink()
 
 
 def check_parts(parts: set[str] | None) -> None:
@@ -133,23 +189,30 @@ def run(opt: Options) -> dict:
         if not opt.mix:
             raise ValueError("give a song file, or --stems with a folder of stems")
         from .separate import separate
-        song = prepare_input(Path(opt.mix), out / "song.wav")
+        song = prepare_input(Path(opt.mix), _song_path(out))
         opt.mix = song
         log(f"separating {song.name} with Demucs ({opt.demucs_model}); this takes a few minutes on CPU")
         stem_dir = separate(song, out / "separated", model=opt.demucs_model)
-    stems = find_stems(stem_dir)
-    if opt.parts:
-        stems = {k: v for k, v in stems.items() if k.split(":")[0] in opt.parts}
+    every = find_stems(stem_dir)
+    stems = {k: v for k, v in every.items() if not opt.parts or k.split(":")[0] in opt.parts}
     if not stems:
-        raise ValueError(f"no stems recognised in {stem_dir} (names should say drums, bass, vocals, ...)")
+        found = f"only {', '.join(every)}" if every else "names should say drums, bass, vocals, ..."
+        raise ValueError(f"no stems recognised in {stem_dir} ({found})")
     log("stems: " + ", ".join(f"{k}={v.name}" for k, v in stems.items()))
+    ignored = sorted(f.name for f in stem_dir.iterdir()
+                     if f.suffix.lower() in AUDIO_EXTS and f not in every.values())
+    if ignored:
+        log(f"  not used as stems (the name doesn't say which part): {', '.join(ignored)}")
+    # The song and its tempo, downbeat and key come from every stem, even when --parts asks for a few.
+    every = _readable_stems(every, out / "converted-stems")
+    stems = {k: every[k] for k in stems}
     if opt.mix and opt.stems:
-        opt.mix = prepare_input(Path(opt.mix), out / "song.wav")
-    mix = opt.mix.resolve() if opt.mix else _sum_stems(stems, out / "song.wav")
+        opt.mix = prepare_input(Path(opt.mix), _song_path(out))
+    mix = opt.mix.resolve() if opt.mix else _sum_stems(every, _song_path(out))
 
     # 2. Analysis.
-    drums = next((p for k, p in stems.items() if k.startswith("drums")), None)
-    harmony = [p for k, p in stems.items() if k.split(":")[0] in ("bass", "piano", "guitar", "other")]
+    drums = next((p for k, p in every.items() if k.startswith("drums")), None)
+    harmony = [p for k, p in every.items() if k.split(":")[0] in ("bass", "piano", "guitar", "other")]
     a = an.analyze(mix, drums=drums, harmony=harmony or None, bpm=opt.bpm)
     a.save(out / "analysis.json")
     log(f"tempo {a.bpm:.2f} BPM, key {a.key} (confidence {a.key_confidence:.2f}), "
@@ -163,6 +226,7 @@ def run(opt: Options) -> dict:
     stems = {k: p for k, p in stems.items() if k not in gated}
 
     # 4. Transcribe every part, then remove bleed between stems, then clean each part.
+    _clear_earlier_parts(out, set(every.values()))
     lead = lead_in_beats(a)
     parts = [Part(key, role_of(key), None, stem) for key, stem in stems.items()]
     raw: dict[str, list] = {}
@@ -200,7 +264,7 @@ def run(opt: Options) -> dict:
     plan = SessionPlan(a, parts, mix=mix, keep_vocal_audio=opt.keep_vocal_audio)
     script = plan.write_script(out / "session.steps")
     report = {
-        "analysis": json.loads((out / "analysis.json").read_text()),
+        "analysis": json.loads((out / "analysis.json").read_text(encoding="utf-8")),
         "audio_offset_seconds": round(audio_offset_seconds(a), 4),
         "skipped_stems": {k: round(levels[k], 1) for k in sorted(gated)},
         "parts": [{"part": p.key, "track": p.track_name, "stem": str(p.stem), "notes": p.notes,
@@ -210,6 +274,9 @@ def run(opt: Options) -> dict:
     }
     if cli and opt.render:
         log("building the SoundCraft session and rendering a preview")
+        if (out / "song.scraft").exists():
+            backup(out / "song.scraft")
+            log("  the session already here can be brought back with `song2daw undo song.scraft`")
         if opt.match_levels:
             run_script(cli, script, out / "song.scraft")
             if match_levels(cli, out / "song.scraft", parts, log):
@@ -222,8 +289,8 @@ def run(opt: Options) -> dict:
         log("soundcraft-cli not found: wrote session.steps; build it later with "
             "`soundcraft-cli script session.steps --save song.scraft`")
     report["daw_export"] = str(write_daw_export(out, a, parts, mix))
-    write_project_files(out, a, parts, cli)
-    (out / "report.json").write_text(json.dumps(report, indent=2))
+    write_project_files(out, a, parts, cli, song=mix.name, log=log)
+    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 
@@ -252,7 +319,7 @@ def write_daw_export(out: Path, a: an.Analysis, parts: list[Part], mix: Path) ->
     (dest / "README.txt").write_text(
         f"Set your DAW to {a.bpm:.2f} BPM, {a.beats_per_bar}/4, then drop every file in midi/ and audio/ at bar 1\n"
         f"(1.1.1). Bar 1 is an empty lead-in; the song's first downbeat is bar 2. Everything lines up.\n"
-        f"Key: {a.key}. MIDI drums use General MIDI notes (36 kick, 38 snare, 42/46 hats).\n")
+        f"Key: {a.key}. MIDI drums use General MIDI notes (36 kick, 38 snare, 42/46 hats).\n", encoding="utf-8")
     return dest
 
 
@@ -298,18 +365,25 @@ def assign_instruments(parts: list[Part], opt: Options, cli: str | None) -> None
         opt.log(f"  {p.track_name}: {p.instrument_name}")
 
 
-def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str | None) -> None:
-    """CLAUDE.md (the producer brief) and .mcp.json (SoundCraft's MCP server, confined to this folder)."""
+def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str | None, *,
+                        song: str = "song.wav", log=print) -> None:
+    """CLAUDE.md (the producer brief) and .mcp.json (SoundCraft's MCP server, confined to this folder).
+    A file of that name that song2daw did not write stays: the brief goes beside it, and the server is
+    added to the ones already listed."""
     (out / "renders").mkdir(exist_ok=True)
     tracks = "\n".join(
         f"| {p.track_name} | {(p.instrument_name or p.role.instrument) if p.midi else 'audio'} | {p.notes if p.midi else '-'} | "
         f"{p.stem.name if p.stem else '-'} |" for p in parts)
     values = dict(bpm=f"{a.bpm:.2f}", key=a.key, key_conf=f"{a.key_confidence:.2f}",
                   beats_per_bar=a.beats_per_bar, offset=f"{audio_offset_seconds(a):.3f}",
-                  duration=f"{a.duration:.1f}", tracks=tracks)
+                  duration=f"{a.duration:.1f}", tracks=tracks, song=song)
     for name in ("CLAUDE.md", "AGENTS.md"):
-        tpl = Template(resources.files("song2daw").joinpath(f"templates/{name}").read_text())
-        (out / name).write_text(tpl.substitute(values))
+        text = resources.files("song2daw").joinpath(f"templates/{name}").read_text(encoding="utf-8")
+        dest = out / name
+        if dest.exists() and text.splitlines()[0] not in dest.read_text(encoding="utf-8", errors="replace"):
+            dest = out / f"song2daw-{name}"
+            log(f"  {name} here is not song2daw's, so the brief is in {dest.name}")
+        dest.write_text(Template(text).substitute(values), encoding="utf-8")
     # The agent may read the project and the instrument library (to swap instruments), write only the project.
     from . import instruments as lib
     reads = [str(out)] + [str(d) for d in [lib.library_dir(), *lib.starter_dirs()] if d.is_dir()]
@@ -319,6 +393,16 @@ def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str |
     server = {"command": cli or "soundcraft-cli",
               "args": [*args, "--automation-write-root", str(out)],
               "env": {"SOUNDCRAFT_NO_PREFS": "1"}}
-    (out / ".mcp.json").write_text(json.dumps({"mcpServers": {"soundcraft": server}}, indent=2) + "\n")
+    config, path = {}, out / ".mcp.json"
+    if path.exists():
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+            config.setdefault("mcpServers", {})["soundcraft"] = server
+        except (ValueError, AttributeError, TypeError):
+            log("  .mcp.json here can't be read, so SoundCraft's MCP server was not added to it")
+            config = None
+    if config is not None:
+        config = config or {"mcpServers": {"soundcraft": server}}
+        path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     shutil.copy(resources.files("song2daw").joinpath("templates/producer-checklist.md"),
                 out / "producer-checklist.md")

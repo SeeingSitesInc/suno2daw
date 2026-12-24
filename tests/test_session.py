@@ -92,3 +92,18 @@ def test_undo_finds_backups_made_before_the_rename(tmp_path):
     assert [p.parent.name for p in sess._backups(s)] == [".suno2daw-backups"]
     new = sess.backup(s)
     assert sess._backups(s)[-1] == new
+
+
+def test_undo_leaves_other_sessions_in_the_folder_alone(tmp_path):
+    song, other, odd = (tmp_path / f"{n}.scraft" for n in ("song", "song-v2", "song [final]"))
+    for s in (song, other, odd):
+        s.write_text(f"{s.stem} before")
+        ss.backup(s)
+        s.write_text(f"{s.stem} after")
+    ss.undo(song)
+    assert song.read_text() == "song before"
+    with pytest.raises(RuntimeError, match="nothing to undo"):
+        ss.undo(song)
+    ss.undo(odd)
+    assert odd.read_text() == "song [final] before"
+    assert other.read_text() == "song-v2 after"

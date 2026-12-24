@@ -20,8 +20,23 @@ def finish_message(out: Path, report: dict) -> str:
     if report.get("daw_export"):
         lines.append("  daw-export/          MIDI and stems lined up at bar 1, for Ableton, Logic, FL Studio or any DAW")
     lines.append("  report.json          the details printed above")
-    lines.append(f"To keep producing it with Claude Code: cd {out} && claude")
+    where = f'"{out}"' if " " in str(out) else out
+    lines.append(f"To keep producing it with Claude Code: cd {where} && claude")
     return "\n".join(lines)
+
+
+def _number(low: float, high: float):
+    def parse(text: str) -> float:
+        value = float(text)
+        if not low <= value <= high:
+            raise argparse.ArgumentTypeError(f"{text} is not between {low:g} and {high:g}")
+        return value
+    parse.__name__ = "number"  # argparse names it in "invalid number value"
+    return parse
+
+
+_bpm = _number(20, 400)
+_strength = _number(0, 1)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,9 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("song", nargs="?", type=Path, help="the mixed song (wav/mp3/flac); optional with --stems")
     r.add_argument("-o", "--out", type=Path, required=True, help="output project folder")
     r.add_argument("--stems", type=Path, help="folder of stems to use instead of separating the song")
-    r.add_argument("--bpm", type=float, help="tempo override (when detection picks half or double time)")
+    r.add_argument("--bpm", type=_bpm, help="tempo override (when detection picks half or double time)")
     r.add_argument("--snap-key", action="store_true", help="move out-of-key notes to the nearest scale tone")
-    r.add_argument("--quantize", type=float, default=1.0, metavar="0..1", help="quantize strength (default 1)")
+    r.add_argument("--quantize", type=_strength, default=1.0, metavar="0..1", help="quantize strength (default 1)")
     r.add_argument("--parts", help="comma list of parts to transcribe: drums,bass,piano,guitar,other,vocals")
     r.add_argument("--no-vocal-audio", action="store_true", help="mute the vocal stem too")
     r.add_argument("--soundcraft", help="path to soundcraft-cli (default: found on PATH)")
@@ -54,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("analyze", help="tempo, downbeat and key of a song")
     a.add_argument("song", type=Path)
     a.add_argument("--drums", type=Path, help="drum stem, for a steadier beat grid")
-    a.add_argument("--bpm", type=float)
+    a.add_argument("--bpm", type=_bpm)
 
     e = sub.add_parser("ears", help="loudness, tonal balance and width of a render (JSON)")
     e.add_argument("audio", type=Path)
@@ -165,8 +180,9 @@ def main(argv: list[str] | None = None) -> int:
             subprocess.run([find_cli(), "commands"], check=True)
         elif args.cmd == "doctor":
             return doctor()
-    except (RuntimeError, ValueError, FileNotFoundError, KeyError) as err:
-        print(f"song2daw: {err}", file=sys.stderr)
+    except (RuntimeError, ValueError, OSError, KeyError) as err:
+        # str() of a KeyError is the message in quotes.
+        print(f"song2daw: {err.args[0] if isinstance(err, KeyError) and err.args else err}", file=sys.stderr)
         return 1
     return 0
 

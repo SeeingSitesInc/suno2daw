@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -80,11 +81,13 @@ def notes(session: str | Path, track: str, cli: str | None = None) -> list[dict]
 
 def _backups(session: Path) -> list[Path]:
     """This session's backups, oldest first (their names sort in the order they were made)."""
+    # The date and time must follow the session's own name: "song-v2" has backups in the same folder.
+    mine = re.compile(re.escape(session.stem) + r"-\d{8}-\d{6}(-\d+)*\.scraft")
     found = []
     for name in (".song2daw-backups", ".suno2daw-backups"):  # the second from before the rename
         folder = session.parent / name
         if folder.is_dir():
-            found += folder.glob(f"{session.stem}-*.scraft")
+            found += [f for f in folder.iterdir() if mine.fullmatch(f.name)]
     return sorted(found, key=lambda p: p.name)
 
 
@@ -150,7 +153,7 @@ def bundle(session: str | Path, out: str | Path | None = None) -> dict:
     import zipfile
 
     session = Path(session)
-    data = json.loads(session.read_text())
+    data = json.loads(session.read_text(encoding="utf-8"))
     base = session.parent
     out = Path(out) if out else session.with_suffix(".scraftz")
     used: dict[str, Path] = {}
@@ -161,10 +164,10 @@ def bundle(session: str | Path, out: str | Path | None = None) -> dict:
         if not disk.is_file():
             missing.append(src["path"])
             continue
-        inner = src["path"] if not p.is_absolute() and ".." not in p.parts else f"Audio Files/{p.name}"
+        inner = p.as_posix() if not p.is_absolute() and ".." not in p.parts else f"Audio Files/{p.name}"
         stem, n = inner, 1
         while inner in used and used[inner] != disk.resolve():
-            inner = f"{Path(stem).with_suffix('')}_{n:02d}{p.suffix}"
+            inner = f"{Path(stem).with_suffix('').as_posix()}_{n:02d}{p.suffix}"
             n += 1
         used[inner] = disk.resolve()
         src["path"] = inner

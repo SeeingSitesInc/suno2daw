@@ -24,6 +24,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -191,7 +192,7 @@ class Installed:
 def _installed_in(folder: Path, id_: str) -> Installed | None:
     meta_path = folder / id_ / "instrument.json"
     try:
-        meta = json.loads(meta_path.read_text())
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     sfz_path = folder / id_ / meta.get("sfz", f"{id_}.sfz")
@@ -460,7 +461,8 @@ def render(source, sfz_path: str, out: Path, *, name: str, thin: Thin | None = N
                         ls, le = file_loop
                         mode = mode or "loop_continuous"
                     if mode in ("loop_continuous", "loop_sustain") and ls is not None and le is not None and le > ls:
-                        loop = (max(0, ls - z.offset), max(0, le - z.offset), mode)
+                        # In frames of the rendered file, which may have been resampled.
+                        loop = (*(round(max(0, x - z.offset) * rate / sr) for x in (ls, le)), mode)
             if mix is None:
                 continue
             # Cut: the loop's end, else the time limit; then trailing silence.
@@ -516,7 +518,7 @@ def render(source, sfz_path: str, out: Path, *, name: str, thin: Thin | None = N
                 op.append("loop_mode=one_shot")
             lines.append("<region> " + " ".join(op))
     sfz_name = "instrument.sfz"
-    (out / sfz_name).write_text("\n".join(lines) + "\n")
+    (out / sfz_name).write_text("\n".join(lines) + "\n", encoding="utf-8")
     size = sum(f.stat().st_size for f in (out / "samples").iterdir())
     info = {"format": FORMAT, "name": name, "sfz": sfz_name, "zones": len(rendered), "recordings": len(needed),
             "bytes": size, "sample_rate": rate, "skipped": inst.skipped,
@@ -560,6 +562,8 @@ def add(sfz_file: Path, id_: str | None = None, *, name: str | None = None, dest
     """Render an SFZ instrument you already have into the library, under ``id_``."""
     sfz_file = Path(sfz_file).resolve()
     id_ = id_ or "".join(ch if ch.isalnum() else "-" for ch in sfz_file.stem.lower()).strip("-")
+    if not re.fullmatch(r"\w[\w.-]*", id_):  # it becomes a folder name, and that folder is replaced
+        raise ValueError(f"{id_!r} can't name an instrument: use letters, digits and dashes (--id my-bass)")
     root = dest or library_dir()
     work = root / f".{id_}.new"
     shutil.rmtree(work, ignore_errors=True)
@@ -588,7 +592,7 @@ def _write_credits(root: Path) -> None:
             m = got.meta
             lines.append(f"- **{m.get('name', sub.name)}** — {m.get('credit', '')}. License: {m.get('license', '?')}. "
                          f"Source: {m.get('source', '')}")
-    (root / "CREDITS.md").write_text("\n".join(lines) + "\n")
+    (root / "CREDITS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def remove(id_: str) -> bool:

@@ -35,11 +35,11 @@ class Analysis:
         return 60.0 / self.bpm
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_text(json.dumps(asdict(self), indent=2))
+        Path(path).write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
 
     @classmethod
     def load(cls, path: str | Path) -> "Analysis":
-        return cls(**json.loads(Path(path).read_text()))
+        return cls(**json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def load_mono(path: str | Path, sr: int = SR) -> np.ndarray:
@@ -50,7 +50,7 @@ def load_mono(path: str | Path, sr: int = SR) -> np.ndarray:
 def fit_grid(beat_times: np.ndarray, period_hint: float | None = None) -> tuple[float, float]:
     """Least-squares line through beat times: returns (seconds per beat, time of beat index 0)."""
     if len(beat_times) < 4:
-        raise ValueError("too few beats to fit a tempo grid")
+        raise ValueError("found too few beats to work out the tempo: give it with --bpm")
     period = period_hint or float(np.median(np.diff(beat_times)))
     idx = np.round((beat_times - beat_times[0]) / period)
     keep = np.ones(len(beat_times), bool)

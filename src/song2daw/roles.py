@@ -71,25 +71,58 @@ _KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
 ]
 
 
+def _words(path: str | Path) -> list[str]:
+    return [w for w in re.split(r"[^a-z0-9]+", Path(path).stem.lower()) if w]
+
+
 def role_for_stem(path: str | Path) -> str | None:
-    stem = re.sub(r"[^a-z0-9]+", "_", Path(path).stem.lower())
+    return _role_in(_words(path))
+
+
+def _role_in(name: list[str]) -> str | None:
+    stem = "_".join(name)
     for role, words in _KEYWORDS:
         if any(w in stem for w in words):
             return role
     return None
 
 
+def _shared(names: list[list[str]]) -> int:
+    """How many words every name starts with."""
+    n = 0
+    while all(len(w) > n for w in names) and len({w[n] for w in names}) == 1:
+        n += 1
+    return n
+
+
+def _roles_by_name(files: list[Path]) -> dict[Path, str | None]:
+    """Each file's role. The words all the names share are the song's title, not the part: in "Bass Drop
+    (Drums)", "Bass Drop (Keys)" and "Bass Drop" only what differs counts, and the last one, with
+    nothing left, is the whole song."""
+    names = [_words(f) for f in files]
+    if len(names) > 1:
+        head = _shared(names)
+        rest = [w[head:] for w in names]
+        tail = _shared([w[::-1] for w in rest])
+        rest = [w[:len(w) - tail] for w in rest]
+        if any(_role_in(w) for w in rest):
+            names = rest
+    return {f: _role_in(w) for f, w in zip(files, names)}
+
+
 def find_stems(folder: str | Path) -> dict[str, Path]:
     """Map role -> stem file for every audio file in ``folder`` whose name says what it is.
 
     Two files for one role (say, "lead vocal" and "backing vocal"): the first, by name, wins; the rest are
-    returned under ``role:2``, ``role:3``... so nothing is silently dropped.
+    returned under ``role:2``, ``role:3``... so nothing is silently dropped. An "instrumental" beside the
+    separate instruments is all of them again, so it is left out; beside only a vocal, it is a part.
     """
     found: dict[str, Path] = {}
-    for f in sorted(Path(folder).iterdir()):
-        if f.suffix.lower() not in AUDIO_EXTS:
-            continue
-        role = role_for_stem(f)
+    roles = _roles_by_name(sorted(f for f in Path(folder).iterdir() if f.suffix.lower() in AUDIO_EXTS))
+    whole = {f for f in roles if "instrumental" in _words(f)}
+    if any(role not in (None, "vocals") for f, role in roles.items() if f not in whole):
+        roles = {f: role for f, role in roles.items() if f not in whole}
+    for f, role in roles.items():
         if role is None:
             continue
         key, i = role, 2

@@ -102,6 +102,63 @@ def test_pipeline_gates_silent_stems_and_writes_project(tmp_path, monkeypatch):
     assert "Vocals" not in steps and '"name":"Ref Bass"' in steps
 
 
+@pytest.fixture
+def quick(monkeypatch):
+    """run() with a stand-in transcriber and no SoundCraft."""
+    notes = [Note(0.5 * i, 0.5 * i + 0.4, 40, 100) for i in range(16)]
+    monkeypatch.setattr(pipeline, "transcribe", lambda path, role: notes)
+    return lambda **kw: pipeline.run(pipeline.Options(bpm=120.0, render=False, instruments="synth",
+                                                      log=lambda m: None, **kw))
+
+
+def _stem_folder(folder, **pitches):
+    folder.mkdir()
+    for name, pitch in pitches.items():
+        write(folder / f"{name}.wav", tones([(0.5 * i, 0.5 * i + 0.4, pitch, 0.3) for i in range(8)], 4.0))
+    return folder
+
+
+def test_running_into_a_folder_keeps_the_users_files(tmp_path, quick):
+    stems = _stem_folder(tmp_path / "stems", bass=40, piano=64)
+    out = tmp_path / "out"
+    out.mkdir()
+    song = write(out / "song.wav", tones([(0, 3, 60, 0.5)], 4.0))
+    (out / "CLAUDE.md").write_text("# My notes")
+    (out / ".mcp.json").write_text('{"mcpServers": {"mine": {"command": "x"}}}')
+    before = song.read_bytes()
+    for _ in range(2):
+        quick(out=out, stems=stems, mix=song)
+        assert song.read_bytes() == before
+        assert (out / "CLAUDE.md").read_text() == "# My notes"
+        assert "song-44k.wav" in (out / "song2daw-CLAUDE.md").read_text()
+        assert set(json.loads((out / ".mcp.json").read_text())["mcpServers"]) == {"mine", "soundcraft"}
+
+
+def test_a_second_run_drops_the_parts_it_leaves_out_and_keeps_the_mix(tmp_path, quick):
+    stems = _stem_folder(tmp_path / "stems", bass=40, piano=64)
+    out = tmp_path / "out"
+    quick(out=out, stems=stems)
+    whole = sf.read(str(out / "song.wav"))[0]
+    (out / "daw-export" / "midi" / "My idea.mid").write_bytes(b"")
+    quick(out=out, stems=stems, parts={"bass"})
+    export = out / "daw-export"
+    assert sorted(f.name for f in (export / "midi").iterdir()) == ["Bass.mid", "My idea.mid"]
+    assert sorted(f.name for f in (export / "audio").iterdir()) == ["Original Song.wav", "Stem - Bass.wav"]
+    assert np.array_equal(sf.read(str(out / "song.wav"))[0], whole)  # still every stem, not the bass alone
+
+
+def test_compressed_stems_are_converted(tmp_path, quick):
+    if "MP3" not in sf.available_formats():
+        pytest.skip("libsndfile here can't write MP3")
+    stems = _stem_folder(tmp_path / "stems", bass=40)
+    y, sr = sf.read(str(stems / "bass.wav"))
+    sf.write(str(stems / "piano.mp3"), y, sr, format="MP3")
+    out = tmp_path / "out"
+    report = quick(out=out, stems=stems)
+    used = {p["part"]: p["stem"] for p in report["parts"]}
+    assert used["bass"].endswith("bass.wav") and sf.info(used["piano"]).format == "WAV"
+
+
 @pytest.mark.parametrize("fmt,ext", [("WAV", "wav"), ("FLAC", "flac"), ("OGG", "ogg"), ("AIFF", "aiff"),
                                      ("MP3", "mp3")])
 def test_prepare_input_any_format_to_stereo_44k(tmp_path, fmt, ext):

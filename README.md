@@ -140,7 +140,12 @@ song2daw doctor                                  # check the installation
 ```
 
 Stems are recognised by filename: `drums`, `bass`, `vocals`/`vox`, `piano`/`keys`, `guitar`,
-`other`/`synth`/`pad`/`strings`. Demucs (`htdemucs_6s`) produces exactly those names.
+`other`/`synth`/`pad`/`strings`. Demucs (`htdemucs_6s`) produces exactly those names. Words that every
+name shares are taken as the song's title, so `Bass Drop (Keys).wav` is the keys. Stems can be in any
+format the song can (MP3 and M4A too).
+
+Running into a folder again rebuilds the project there. The session that was there comes back with
+`song2daw undo song.scraft`, and a `song.wav`, `CLAUDE.md` or `.mcp.json` of your own is kept.
 
 | Part | Transcribed with | Cleanup | Plays on |
 |---|---|---|---|

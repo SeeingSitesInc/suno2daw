@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# Nothing here writes to the repository: the unit tests and the benchmark only read the code.
+permissions:
+  contents: read
+
 jobs:
   unit:
     runs-on: ubuntu-latest

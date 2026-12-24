@@ -30,7 +30,7 @@ Files: `song.scraft` (the session), `midi/` (cleaned MIDI), `midi/raw/` (before 
 2. Make changes with `execute` / `batch`. Check each one by inspecting again: SoundCraft returns the
    undo label, and anything can be reverted with `edit.undo`.
 3. Bounce to `renders/` with `bounce_mix` (it reports peak and LUFS). Then measure it against the original:
-   `song2daw compare renders/<file>.wav song.wav` (via Bash). This tells you about
+   `song2daw compare renders/<file>.wav $song` (via Bash). This tells you about
    loudness, tonal balance and width, because you cannot listen. Iterate until the notes it prints are acceptable.
 4. Save with `save_session` (`replace: true` to keep working in `song.scraft`), or save versions
    as `song-v2.scraft` and so on.

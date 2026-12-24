@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundCraft in the browser · song2daw</title>
+<style>
+  body { font: 16px/1.5 -apple-system, system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1.25rem; color: #1d1d1f; }
+  a.button { display: inline-block; background: #1d1d1f; color: #fff; padding: .7rem 1.2rem; border-radius: .5rem; text-decoration: none; font-weight: 600; }
+  code { background: #f2f2f2; padding: .1rem .3rem; border-radius: .25rem; }
+  li { margin: .3rem 0; }
+  small { color: #666; }
+</style>
+</head>
+<body>
+<h1>SoundCraft in the browser</h1>
+<p>A full DAW that runs entirely on your device. Nothing you open is uploaded: audio stays in this browser tab.</p>
+<p><a class="button" href="soundcraft/?empty">Open SoundCraft</a> &nbsp; or <a href="soundcraft/">open the demo song</a></p>
+<h2>Try it</h2>
+<ul>
+  <li>It opens with an empty session. To hear what it can do, <a href="soundcraft/">open the demo song</a>, click once anywhere, then press Space (or the play button).</li>
+  <li>Your own song: on your computer, run <code>song2daw bundle song.scraft</code> in the project folder. That packs the
+      session and its audio into <code>song.scraftz</code>. Open it with <b>File &gt; Open Session…</b> (or drop it on the page).</li>
+  <li>Or use <b>Import &gt; Audio…/MIDI…</b> with files from the project's <code>daw-export/</code> folder.</li>
+  <li>Saving downloads one <code>.scraftz</code> file (session and audio together). Open it again to continue.</li>
+  <li>Blank screen? Try <a href="soundcraft/?empty&amp;webgl">the WebGL version</a>.</li>
+  <li>Phones: projects are held in memory, so keep them small; an iPad or a computer works best.</li>
+</ul>
+<p><small>SoundCraft v0.21.0 by <a href="https://github.com/storytold/soundcraft">storytold/soundcraft</a>
+(MIT or Apache-2.0), unmodified, republished by <a href="https://github.com/SeeingSitesInc/suno2daw">song2daw</a>.</small></p>
+</body>
+</html>

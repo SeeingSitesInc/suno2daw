@@ -48,7 +48,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       exists: ${{ steps.v.outputs.exists }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         run: |
           VER="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
@@ -86,8 +86,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
 
       - name: Build the package
         run: packaging/macos/build-pkg.sh
@@ -136,7 +136,7 @@ jobs:
           test ! -e /opt/song2daw && test ! -e /usr/local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour, and a published version lives on in
           # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
@@ -155,7 +155,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install from this checkout
         run: SONG2DAW_SOURCE="$GITHUB_WORKSPACE" bash scripts/install-macos.sh
       - name: Doctor and a benchmark run with the installed copy
@@ -176,9 +176,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
 
       - name: Build
@@ -223,7 +223,7 @@ jobs:
           test ! -e ~/.local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour, and a published version lives on in
           # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
@@ -241,9 +241,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
 
       - name: Build the portable folder and .zip
@@ -290,7 +290,7 @@ jobs:
           if (Test-Path "$app\python") { throw "uninstall left files behind" }
 
       - name: Keep the installer (only after every test above passed)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour, and a published version lives on in
           # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
@@ -323,9 +323,9 @@ jobs:
         run: |
           echo "$TAG already released: bump the version to publish"
           echo "$TAG already released: bump the version to publish. Nothing was uploaded." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.version.outputs.exists == 'false'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: needs.version.outputs.exists == 'false'
         with:
           pattern: installer-*

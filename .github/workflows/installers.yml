@@ -32,6 +32,14 @@ on:
       - ".github/workflows/installers.yml"
   workflow_dispatch:
 
+# One build of a branch at a time. Every push used to start a whole second matrix beside the last,
+# so four pushes on 25 December left fifteen sets of installers - seventeen gigabytes - in the
+# repository's artifact storage, and the account ran out. A superseded pull request build is
+# cancelled; a push to main or a tag is never cancelled, because that is the one that publishes.
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

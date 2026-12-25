@@ -2,7 +2,13 @@ name: CI
 
 on:
   push:
+    branches: [main]  # a branch with a pull request is covered by pull_request below, once
   pull_request:
+
+# A newer commit on a pull request makes the run before it pointless; main is left alone.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Nothing here writes to the repository: the unit tests and the benchmark only read the code.
 permissions:

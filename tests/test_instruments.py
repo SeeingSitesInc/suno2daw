@@ -196,18 +196,31 @@ def _headers(pairs: dict[str, str]) -> email.message.Message:
     return m
 
 
-def test_a_server_asking_us_to_wait_is_obeyed_up_to_half_a_minute():
+def test_a_server_asking_us_to_wait_is_obeyed_up_to_a_minute():
     assert lib.retry_after(http_error(503, {"Retry-After": "7"}), 0) == 7.0
-    assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 30.0
+    assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 60.0
     # A date, or nonsense, is not a number of seconds: fall back to the usual wait.
-    assert 1.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) < 1.5
+    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) < 7.5
 
 
-def test_waits_grow_and_are_jittered_so_eight_downloads_do_not_return_together():
-    for attempt, low in enumerate([1.0, 2.0, 4.0]):
+def test_a_saturated_backend_is_given_tens_of_seconds_not_one():
+    # 503 Backend.max_conn is the far end asking for fewer connections; it does not clear in a
+    # second, and the Linux installer died twice on a kit file while we asked again inside one.
+    for attempt, low in enumerate([5.0, 10.0, 20.0, 40.0]):
         waits = {lib.retry_after(http_error(503), attempt) for _ in range(40)}
+        assert all(low <= w <= min(low * 1.5, 60.0) for w in waits), (attempt, sorted(waits)[:3])
+        assert len(waits) > 1, "every wait was identical, so nothing is spread out"
+    # Six attempts of that is over two minutes of patience, and no single wait exceeds a minute.
+    assert lib.retry_after(http_error(503), 5) == 60.0
+
+
+def test_other_failures_keep_the_short_backoff():
+    for attempt, low in enumerate([1.0, 2.0, 4.0, 8.0]):
+        waits = {lib.retry_after(http_error(500), attempt) for _ in range(40)}
         assert all(low <= w < low * 1.5 for w in waits), (attempt, sorted(waits)[:3])
         assert len(waits) > 1, "every wait was identical, so nothing is spread out"
+    # A plain OSError (a dropped connection) has no code at all.
+    assert 1.0 <= lib.retry_after(OSError("connection reset"), 0) < 1.5
 
 
 def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_path, monkeypatch):
@@ -238,7 +251,8 @@ def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_pa
     f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
     assert f.get("a/b.wav").read_bytes() == b"recording"
     assert len(calls) == 3, "it should have tried three times"
-    assert [1.0 <= w < 3.0 for w in waited] == [True, True], waited
+    # A 503 waits in tens of seconds now: 5 then 10, each with up to half as much again.
+    assert [5.0 <= waited[0] < 7.5, 10.0 <= waited[1] < 15.0] == [True, True], waited
     assert not list(tmp_path.glob("**/*.part")), "the part file is renamed, not left behind"
 
 

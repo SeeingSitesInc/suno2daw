@@ -246,19 +246,25 @@ def retry_after(err: OSError, attempt: int) -> float:
 
     A kit is thousands of small recordings fetched eight at a time, so the far end answers 503
     ``Backend.max_conn reached`` under the load we are making ourselves - as it did mid-build on
-    2026-12-25. Asking again in the same millisecond only repeats the question at the worst
-    moment, and the four attempts were spent inside a second. Wait as the server asks when it
-    says (``Retry-After``), otherwise 1, 2 then 4 seconds, each with up to half as much again, so
-    eight parallel downloads do not all come back at once.
+    2026-12-25, twice. Asking again in the same millisecond only repeats the question at the worst
+    moment.
+
+    ``Backend.max_conn`` is the far end asking for fewer connections, and it does not clear in a
+    second: the first version of this waited 1, 2 then 4 seconds and the Linux installer still died
+    on the same file. So a 503 waits in tens of seconds - 5, 10, 20, 40 - and everything else keeps
+    the short backoff of 1, 2, 4, 8. Each wait carries up to half as much again, so eight parallel
+    downloads do not all come back at once, and none exceeds a minute. ``Retry-After`` wins when
+    the server sends it.
     """
     headers = getattr(err, "headers", None)
     asked = headers.get("Retry-After") if headers is not None else None
     try:
         if asked is not None:
-            return min(float(asked), 30.0)
+            return min(float(asked), 60.0)
     except (TypeError, ValueError):
         pass
-    return float(2**attempt) * (1.0 + random.random() / 2)
+    base = 5.0 if getattr(err, "code", None) == 503 else 1.0
+    return min(base * float(2**attempt) * (1.0 + random.random() / 2), 60.0)
 
 
 class Fetcher:
@@ -277,13 +283,14 @@ class Fetcher:
         dest.parent.mkdir(parents=True, exist_ok=True)
         req = urllib.request.Request(raw_url(self.entry, path), headers={"User-Agent": "song2daw"})
         tmp = dest.with_name(dest.name + ".part")
-        for attempt in range(4):
+        # Six attempts, because a saturated backend can refuse four inside half a minute.
+        for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
                     shutil.copyfileobj(r, f, 1 << 20)
                 break
             except OSError as e:
-                if attempt == 3 or getattr(e, "code", None) == 404:
+                if attempt == 5 or getattr(e, "code", None) == 404:
                     raise RuntimeError(f"could not download {path} from {self.entry.repo}: {e}") from e
                 time.sleep(retry_after(e, attempt))
         tmp.replace(dest)

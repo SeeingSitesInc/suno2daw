@@ -13,6 +13,13 @@ on:
     - cron: "47 * * * *"
   workflow_dispatch:
 
+# One sweep at a time. On the studio's Mac mini a sweep waits behind whatever is building, so an
+# hour of builds would otherwise leave several identical sweeps queued behind each other; the
+# newest one does everything the ones before it would have.
+concurrency:
+  group: dependabot-automerge
+  cancel-in-progress: true
+
 permissions:
   contents: write
   pull-requests: write

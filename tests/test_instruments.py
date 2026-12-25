@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import email.message
 import json
 import re
+import urllib.error
 from pathlib import Path
 
 import numpy as np
@@ -176,3 +178,75 @@ def test_adding_an_instrument_cannot_replace_the_library(tmp_path, monkeypatch, 
     with pytest.raises(ValueError, match="can't name an instrument"):
         lib.add(tmp_path / name, id_, log=lambda m: None)
     assert (root / "kept").is_dir()
+
+
+# -- downloading --------------------------------------------------------------------------------
+
+
+def http_error(code: int, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://example.invalid/x", code, "nope", email.message.Message(), None) if headers is None else urllib.error.HTTPError(
+        "https://example.invalid/x", code, "nope", _headers(headers), None
+    )
+
+
+def _headers(pairs: dict[str, str]) -> email.message.Message:
+    m = email.message.Message()
+    for k, v in pairs.items():
+        m[k] = v
+    return m
+
+
+def test_a_server_asking_us_to_wait_is_obeyed_up_to_half_a_minute():
+    assert lib.retry_after(http_error(503, {"Retry-After": "7"}), 0) == 7.0
+    assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 30.0
+    # A date, or nonsense, is not a number of seconds: fall back to the usual wait.
+    assert 1.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) < 1.5
+
+
+def test_waits_grow_and_are_jittered_so_eight_downloads_do_not_return_together():
+    for attempt, low in enumerate([1.0, 2.0, 4.0]):
+        waits = {lib.retry_after(http_error(503), attempt) for _ in range(40)}
+        assert all(low <= w < low * 1.5 for w in waits), (attempt, sorted(waits)[:3])
+        assert len(waits) > 1, "every wait was identical, so nothing is spread out"
+
+
+def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_path, monkeypatch):
+    calls, waited = [], []
+
+    class Body:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def read(self, n: int = -1) -> bytes:
+            out, self.data = self.data[:n] if n and n > 0 else self.data, b"" if not n or n < 0 else self.data[n:]
+            return out
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) < 3:
+            raise http_error(503, {"X-Note": "Backend.max_conn reached"})
+        return Body(b"recording")
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: waited.append(s))
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    assert f.get("a/b.wav").read_bytes() == b"recording"
+    assert len(calls) == 3, "it should have tried three times"
+    assert [1.0 <= w < 3.0 for w in waited] == [True, True], waited
+    assert not list(tmp_path.glob("**/*.part")), "the part file is renamed, not left behind"
+
+
+def test_a_missing_file_fails_at_once_without_waiting(tmp_path, monkeypatch):
+    waited = []
+    monkeypatch.setattr(lib.urllib.request, "urlopen", lambda req, timeout=None: (_ for _ in ()).throw(http_error(404)))
+    monkeypatch.setattr(lib.time, "sleep", lambda s: waited.append(s))
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    with pytest.raises(RuntimeError, match="could not download"):
+        f.get("a/missing.wav")
+    assert waited == [], "a file that is not there will not appear if we wait"

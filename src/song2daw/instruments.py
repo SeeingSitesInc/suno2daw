@@ -24,10 +24,12 @@ from __future__ import annotations
 import concurrent.futures as cf
 import json
 import os
+import random
 import re
 import shutil
 import struct
 import sys
+import time
 import tempfile
 import urllib.parse
 import urllib.request
@@ -238,6 +240,27 @@ def raw_url(entry: Entry, path: str) -> str:
     return f"https://raw.githubusercontent.com/{entry.repo}/{entry.commit}/{urllib.parse.quote(path)}"
 
 
+
+def retry_after(err: OSError, attempt: int) -> float:
+    """How long to wait before asking again, in seconds.
+
+    A kit is thousands of small recordings fetched eight at a time, so the far end answers 503
+    ``Backend.max_conn reached`` under the load we are making ourselves - as it did mid-build on
+    2026-12-25. Asking again in the same millisecond only repeats the question at the worst
+    moment, and the four attempts were spent inside a second. Wait as the server asks when it
+    says (``Retry-After``), otherwise 1, 2 then 4 seconds, each with up to half as much again, so
+    eight parallel downloads do not all come back at once.
+    """
+    headers = getattr(err, "headers", None)
+    asked = headers.get("Retry-After") if headers is not None else None
+    try:
+        if asked is not None:
+            return min(float(asked), 30.0)
+    except (TypeError, ValueError):
+        pass
+    return float(2**attempt) * (1.0 + random.random() / 2)
+
+
 class Fetcher:
     """Reads repository files over HTTPS, caching them under ``cache``."""
 
@@ -262,6 +285,7 @@ class Fetcher:
             except OSError as e:
                 if attempt == 3 or getattr(e, "code", None) == 404:
                     raise RuntimeError(f"could not download {path} from {self.entry.repo}: {e}") from e
+                time.sleep(retry_after(e, attempt))
         tmp.replace(dest)
         return dest
 

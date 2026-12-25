@@ -245,27 +245,27 @@ def raw_url(entry: Entry, path: str) -> str:
 def retry_after(err: OSError, attempt: int) -> float:
     """How long to wait before asking again, in seconds.
 
-    A kit is thousands of small recordings fetched eight at a time, so the far end answers 503
-    ``Backend.max_conn reached`` under the load we are making ourselves - as it did mid-build on
-    2026-12-25, twice. Asking again in the same millisecond only repeats the question at the worst
-    moment.
+    A kit is thousands of small recordings fetched a few at a time, so the far end answers 503
+    ``Backend.max_conn reached`` under the load we are making ourselves - as it did three times on
+    2026-12-25. ``Backend.max_conn`` is the far end asking for fewer connections, and it does not
+    clear in a second, so a 503 waits in tens of seconds - 5, 10, 20, 40 - while everything else
+    keeps a short 1, 2, 4, 8. Each wait carries up to half as much again, so parallel downloads do
+    not all come back at once, and none exceeds a minute.
 
-    ``Backend.max_conn`` is the far end asking for fewer connections, and it does not clear in a
-    second: the first version of this waited 1, 2 then 4 seconds and the Linux installer still died
-    on the same file. So a 503 waits in tens of seconds - 5, 10, 20, 40 - and everything else keeps
-    the short backoff of 1, 2, 4, 8. Each wait carries up to half as much again, so eight parallel
-    downloads do not all come back at once, and none exceeds a minute. ``Retry-After`` wins when
-    the server sends it.
+    ``Retry-After`` is obeyed when the server sends a longer wait than that, and ignored when it
+    sends a shorter one: the CDN's 503 for this carried ``Retry-After: 0``, which turned six
+    attempts into four seconds and ended a forty-minute build on one 11 KB text file.
     """
+    base = 5.0 if getattr(err, "code", None) == 503 else 1.0
+    backoff = min(base * float(2**attempt) * (1.0 + random.random() / 2), 60.0)
     headers = getattr(err, "headers", None)
     asked = headers.get("Retry-After") if headers is not None else None
     try:
         if asked is not None:
-            return min(float(asked), 60.0)
+            return min(max(float(asked), backoff), 60.0)
     except (TypeError, ValueError):
         pass
-    base = 5.0 if getattr(err, "code", None) == 503 else 1.0
-    return min(base * float(2**attempt) * (1.0 + random.random() / 2), 60.0)
+    return backoff
 
 
 # -- not all at once ----------------------------------------------------------------------------
@@ -325,6 +325,8 @@ class Fetcher:
                 wait = retry_after(e, attempt)
                 if getattr(e, "code", None) == 503:
                     hold_everyone_back(wait)
+                # Say so: a silent retry made a one-file failure look instant in the build log.
+                self.log(f"  {path}: {e}; waiting {wait:.0f}s, then attempt {attempt + 2} of 6")
                 time.sleep(wait)
         tmp.replace(dest)
         return dest

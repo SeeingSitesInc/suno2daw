@@ -196,11 +196,16 @@ def _headers(pairs: dict[str, str]) -> email.message.Message:
     return m
 
 
-def test_a_server_asking_us_to_wait_is_obeyed_up_to_a_minute():
-    assert lib.retry_after(http_error(503, {"Retry-After": "7"}), 0) == 7.0
+def test_a_server_asking_us_to_wait_longer_is_obeyed_up_to_a_minute():
+    # Longer than our own backoff: obeyed.
+    assert lib.retry_after(http_error(503, {"Retry-After": "20"}), 0) == 20.0
     assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 60.0
+    # Shorter: ignored. This CDN sends "Retry-After: 0" with Backend.max_conn, which turned six
+    # attempts into four seconds and ended a forty-minute build on one text file.
+    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "0"}), 0) <= 7.5
+    assert 10.0 <= lib.retry_after(http_error(503, {"Retry-After": "2"}), 1) <= 15.0
     # A date, or nonsense, is not a number of seconds: fall back to the usual wait.
-    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) < 7.5
+    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) <= 7.5
 
 
 def test_a_saturated_backend_is_given_tens_of_seconds_not_one():

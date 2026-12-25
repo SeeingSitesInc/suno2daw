@@ -23,11 +23,10 @@ _MINOR_STEPS = (0, 2, 3, 5, 7, 8, 10)
 
 
 def retime(notes: list[Note], analysis: Analysis, lead_in_beats: float) -> list[BeatNote]:
-    spb = analysis.seconds_per_beat
     out = []
     for n in notes:
-        s = (n.start - analysis.first_downbeat) / spb + lead_in_beats
-        e = (n.end - analysis.first_downbeat) / spb + lead_in_beats
+        s = analysis.beat_at(n.start) + lead_in_beats
+        e = analysis.beat_at(n.end) + lead_in_beats
         if e <= 0:
             continue
         out.append(BeatNote(max(0.0, s), e, n.pitch, n.velocity))

@@ -14,8 +14,9 @@ import numpy as np
 import soundfile as sf
 
 from . import analyze as an
-from .bleed import PitchEnergy, drop_weak, remove_bleed, stem_level_db
+from .bleed import PitchEnergy, drop_suboctaves, drop_weak, remove_bleed, stem_level_db
 from .build import (Part, SessionPlan, audio_offset_seconds, find_soundcraft_cli, lead_in_beats, match_levels,
+                    session_tempos,
                     run_script)
 from .clean import clean_part, retime
 from .notes import DRUM_CHANNEL, write_midi
@@ -29,6 +30,7 @@ class Options:
     out: Path
     mix: Path | None = None
     stems: Path | None = None
+    steady: bool = False  # one tempo throughout, even if the beats wander
     bpm: float | None = None
     snap_to_key: bool = False
     quantize_strength: float = 1.0
@@ -213,9 +215,9 @@ def run(opt: Options) -> dict:
     # 2. Analysis.
     drums = next((p for k, p in every.items() if k.startswith("drums")), None)
     harmony = [p for k, p in every.items() if k.split(":")[0] in ("bass", "piano", "guitar", "other")]
-    a = an.analyze(mix, drums=drums, harmony=harmony or None, bpm=opt.bpm)
+    a = an.analyze(mix, drums=drums, harmony=harmony or None, bpm=opt.bpm, steady=opt.steady)
     a.save(out / "analysis.json")
-    log(f"tempo {a.bpm:.2f} BPM, key {a.key} (confidence {a.key_confidence:.2f}), "
+    log(f"tempo {tempo_text(a)}, key {a.key} (confidence {a.key_confidence:.2f}), "
         f"first downbeat at {a.first_downbeat:.3f}s")
 
     # 3. Skip stems that hold only residue (the vocal stem of an instrumental, say).
@@ -227,7 +229,7 @@ def run(opt: Options) -> dict:
 
     # 4. Transcribe every part, then remove bleed between stems, then clean each part.
     _clear_earlier_parts(out, set(every.values()))
-    lead = lead_in_beats(a)
+    lead, tempos = lead_in_beats(a), session_tempos(a)
     parts = [Part(key, role_of(key), None, stem) for key, stem in stems.items()]
     raw: dict[str, list] = {}
     for part in parts:
@@ -244,16 +246,20 @@ def run(opt: Options) -> dict:
             pitched[k], n_weak = drop_weak(pitched[k], energies[k])
             if n_weak:
                 log(f"  {k}: dropped {n_weak} notes with no energy at their pitch")
+            if not role_of(k).keep_lowest:
+                pitched[k], n_sub = drop_suboctaves(pitched[k], energies[k])
+                if n_sub:
+                    log(f"  {k}: dropped {n_sub} phantom notes an octave below real ones")
         raw.update(pitched)
     for part in parts:
         if part.key not in raw:
             continue
         role, notes = part.role, raw[part.key]
         ch = DRUM_CHANNEL if role.transcriber == "drums" else 0
-        write_midi(out / "midi" / "raw" / f"{part.track_name}.mid", retime(notes, a, lead), a.bpm,
+        write_midi(out / "midi" / "raw" / f"{part.track_name}.mid", retime(notes, a, lead), tempos,
                    name=part.track_name, channel=ch)
         cleaned = clean_part(notes, role, a, lead, snap_to_key=opt.snap_to_key, strength=opt.quantize_strength)
-        part.midi = write_midi(out / "midi" / f"{part.track_name}.mid", cleaned, a.bpm,
+        part.midi = write_midi(out / "midi" / f"{part.track_name}.mid", cleaned, tempos,
                                name=part.track_name, channel=ch)
         part.notes = len(cleaned)
         log(f"  {part.track_name}: {len(notes)} raw notes -> {len(cleaned)} after cleanup")
@@ -294,6 +300,14 @@ def run(opt: Options) -> dict:
     return report
 
 
+def tempo_text(a: an.Analysis) -> str:
+    """"104.00 BPM", or "98.10 to 121.40 BPM, changing" for a song whose tempo moves."""
+    if not a.tempo_map:
+        return f"{a.bpm:.2f} BPM"
+    speeds = [bpm for _, bpm in a.tempos()]
+    return f"{min(speeds):.2f} to {max(speeds):.2f} BPM, changing"
+
+
 def write_daw_export(out: Path, a: an.Analysis, parts: list[Part], mix: Path) -> Path:
     """``daw-export/``: everything lined up to start at bar 1, for any other DAW (Ableton, Logic, FL, ...).
 
@@ -316,9 +330,14 @@ def write_daw_export(out: Path, a: an.Analysis, parts: list[Part], mix: Path) ->
             padded(p.stem, f"Stem - {p.track_name}")
         if p.midi is not None:
             shutil.copy(p.midi, dest / "midi" / p.midi.name)
+    if a.tempo_map:
+        setup = (f"This song's tempo moves ({tempo_text(a)}). In {a.beats_per_bar}/4, import one file from midi/ first and\n"
+                 f"keep its tempo map (most DAWs ask), so the bars follow the song. Then drop the rest of midi/ and\n"
+                 f"audio/ at bar 1, with time-stretching (Ableton: Warp) off for the audio.\n")
+    else:
+        setup = f"Set your DAW to {a.bpm:.2f} BPM, {a.beats_per_bar}/4, then drop every file in midi/ and audio/ at bar 1\n(1.1.1). "
     (dest / "README.txt").write_text(
-        f"Set your DAW to {a.bpm:.2f} BPM, {a.beats_per_bar}/4, then drop every file in midi/ and audio/ at bar 1\n"
-        f"(1.1.1). Bar 1 is an empty lead-in; the song's first downbeat is bar 2. Everything lines up.\n"
+        setup + f"Bar 1 is an empty lead-in; the song's first downbeat is bar 2. Everything lines up.\n"
         f"Key: {a.key}. MIDI drums use General MIDI notes (36 kick, 38 snare, 42/46 hats).\n", encoding="utf-8")
     return dest
 
@@ -374,7 +393,7 @@ def write_project_files(out: Path, a: an.Analysis, parts: list[Part], cli: str |
     tracks = "\n".join(
         f"| {p.track_name} | {(p.instrument_name or p.role.instrument) if p.midi else 'audio'} | {p.notes if p.midi else '-'} | "
         f"{p.stem.name if p.stem else '-'} |" for p in parts)
-    values = dict(bpm=f"{a.bpm:.2f}", key=a.key, key_conf=f"{a.key_confidence:.2f}",
+    values = dict(tempo=tempo_text(a), key=a.key, key_conf=f"{a.key_confidence:.2f}",
                   beats_per_bar=a.beats_per_bar, offset=f"{audio_offset_seconds(a):.3f}",
                   duration=f"{a.duration:.1f}", tracks=tracks, song=song)
     for name in ("CLAUDE.md", "AGENTS.md"):

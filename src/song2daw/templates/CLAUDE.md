@@ -9,7 +9,7 @@ can edit further.
 
 | | |
 |---|---|
-| Tempo | $bpm BPM, $beats_per_bar/4 |
+| Tempo | $tempo, $beats_per_bar/4 |
 | Key | $key (detector confidence $key_conf; trust your ears on the MIDI over this) |
 | Length | $duration s of original audio |
 | Timeline | bar 1 is a lead-in; **bar 2 beat 1 is the song's first downbeat**. The original audio starts at $offset s |

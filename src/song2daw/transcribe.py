@@ -147,14 +147,66 @@ def transcribe_drums(path: str | Path, *, sr: int = 44100, sensitivity: float = 
     snare_frames = {int(round(n.start * sr / hop)) for n in notes if n.pitch == SNARE}
     for f in _peaks(high, thr, gap):
         if any(abs(f - s) <= 2 for s in snare_frames) and energy(f, 7000, 16000) < 1.2 * energy(f, 1500, 5000):
-            continue  # the snare's own top end, not a hat
+            continue  # the snare's own top end, or a hat under it: see _hats_under_snares
         # Open hats ring: compare energy 120 ms later with the attack.
         later = int(0.12 * sr / hop)
         ring = energy(f + later, 7000, 16000) / (energy(f, 7000, 16000) + 1e-9)
         pitch = OPEN_HAT if ring > 0.45 else CLOSED_HAT
         notes.append(Note(times[f], times[f] + 0.08, pitch, _vel(high, f, floor=40)))
+    hats = [int(round(n.start * sr / hop)) for n in notes if n.pitch in (CLOSED_HAT, OPEN_HAT)]
+    level = int(np.median([n.velocity for n in notes if n.pitch in (CLOSED_HAT, OPEN_HAT)] or [0]))
+    for f in _hats_under_snares(S, freqs, sorted(snare_frames), hats, sr / hop):
+        notes.append(Note(times[f], times[f] + 0.08, CLOSED_HAT, level))
     notes.sort(key=lambda n: (n.start, n.pitch))
     return notes
+
+
+def _hats_under_snares(S: np.ndarray, freqs: np.ndarray, snares: list[int], hats: list[int],
+                       fps: float) -> list[int]:
+    """The snares that have a hi-hat struck with them. ``hats``: the frames of the hats heard on their own.
+
+    A snare's noise is still ringing 50 ms on, when a closed hat has died away, so what is left then says
+    how much of the top end is the snare's. Top end beyond that at the attack, about as strong as this
+    song's hats, is a hat. Where a bright snare drowns any hat there may be, the snares are judged together, then the pattern decides: hats that
+    keep an even pulse on both sides of the snare carry on through it."""
+    alone = [h for h in hats if not any(abs(h - s) <= 2 for s in snares)]
+    todo = [s for s in snares if not any(abs(h - s) <= 2 for h in hats)]
+    if not todo or len(alone) < 4:
+        return []
+    top = (S[(freqs >= 7000) & (freqs < 16000)] ** 2).mean(axis=0)
+    crack = (S[(freqs >= 1500) & (freqs < 5000)] ** 2).mean(axis=0)
+    attack = int(0.035 * fps)
+    later = int(0.07 * fps), int(0.115 * fps)
+    whole = [s for s in snares if s + later[1] <= S.shape[1]]
+    if not whole:
+        return []
+    own = float(np.median([top[s + later[0]:s + later[1]].mean() / (crack[s + later[0]:s + later[1]].mean() + 1e-12)
+                           for s in whole]))
+    hat = float(np.median([top[h:h + attack].mean() for h in alone]))
+
+    def pulse(s: int) -> bool:
+        before = min((s - h for h in alone if h < s), default=0)
+        after = min((h - s for h in alone if h > s), default=0)
+        if not before or not after or abs(before - after) > 0.03 * fps or before > 0.6 * fps:
+            return False
+        d = (before + after) / 2
+        return all(any(abs(h - (s + k * d)) <= 0.03 * fps for h in hats) for k in (-2, 2))
+
+    out, unsure = [], []
+    for s in todo:
+        mine = own * float(crack[s:s + attack].mean())
+        extra = float(top[s:s + attack].mean()) - mine
+        spread = 0.35 * mine  # how much a burst of noise varies from hit to hit
+        if extra > max(0.5 * hat, spread):
+            out.append(s)
+        elif spread > 0.5 * hat:
+            unsure.append((s, extra))
+    if unsure:
+        # One hit can't tell, but together they can: no top end to spare on average means no hats there.
+        extras = np.array([x for _, x in unsure])
+        if extras.mean() + extras.std() / np.sqrt(len(extras)) > 0.5 * hat:
+            out += [s for s, _ in unsure if pulse(s)]
+    return out
 
 
 def _vel(env: np.ndarray, frame: int, floor: int = 50) -> int:

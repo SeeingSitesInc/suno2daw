@@ -29,7 +29,13 @@ def lead_in_beats(a: Analysis) -> float:
 
 def audio_offset_seconds(a: Analysis) -> float:
     """Where the original audio starts so its first downbeat lands on bar 2."""
-    return lead_in_beats(a) * a.seconds_per_beat - a.first_downbeat
+    return lead_in_beats(a) * 60.0 / a.tempos()[0][1] - a.first_downbeat
+
+
+def session_tempos(a: Analysis) -> list[tuple[float, float]]:
+    """(beat, BPM) on the session's timeline; the lead-in runs at the song's first tempo."""
+    first, *rest = a.tempos()
+    return [(0.0, first[1]), *((beat + lead_in_beats(a), bpm) for beat, bpm in rest)]
 
 
 @dataclass
@@ -62,8 +68,12 @@ class SessionPlan:
         a = self.analysis
         s: list[tuple[str, dict]] = []
         add = lambda cmd, **p: s.append((cmd, p))  # noqa: E731
-        add("event.tempo", bpm=round(a.bpm, 3))
+        tempos = session_tempos(a)
+        add("event.tempo", bpm=round(tempos[0][1], 3))
         add("event.meter", numerator=a.beats_per_bar, denominator=4)
+        for beat, bpm in tempos[1:]:
+            bar, step = divmod(int(beat), a.beats_per_bar)
+            add("event.tempo", bpm=round(bpm, 3), at=f"bars_beats:{bar + 1}|{step + 1}|000")
         add("event.add_key_change", key=a.key)
         add("markers.add", name="Song start", at=f"bars_beats:{LEAD_IN_BARS + 1}|1|000")
 

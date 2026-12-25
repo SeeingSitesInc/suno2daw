@@ -49,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("-o", "--out", type=Path, required=True, help="output project folder")
     r.add_argument("--stems", type=Path, help="folder of stems to use instead of separating the song")
     r.add_argument("--bpm", type=_bpm, help="tempo override (when detection picks half or double time)")
+    r.add_argument("--steady", action="store_true",
+                   help="keep one tempo throughout, even if the band speeds up and slows down")
     r.add_argument("--snap-key", action="store_true", help="move out-of-key notes to the nearest scale tone")
     r.add_argument("--quantize", type=_strength, default=1.0, metavar="0..1", help="quantize strength (default 1)")
     r.add_argument("--parts", help="comma list of parts to transcribe: drums,bass,piano,guitar,other,vocals")
@@ -70,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("song", type=Path)
     a.add_argument("--drums", type=Path, help="drum stem, for a steadier beat grid")
     a.add_argument("--bpm", type=_bpm)
+    a.add_argument("--steady", action="store_true", help="one tempo throughout, even if the beats wander")
 
     e = sub.add_parser("ears", help="loudness, tonal balance and width of a render (JSON)")
     e.add_argument("audio", type=Path)
@@ -126,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "run":
             from .pipeline import Options, run
             opt = Options(
-                out=args.out, mix=args.song, stems=args.stems, bpm=args.bpm, snap_to_key=args.snap_key,
+                out=args.out, mix=args.song, stems=args.stems, bpm=args.bpm, steady=args.steady, snap_to_key=args.snap_key,
                 quantize_strength=args.quantize,
                 parts={p.strip().lower() for p in args.parts.split(",") if p.strip()} if args.parts else None,
                 keep_vocal_audio=not args.no_vocal_audio, soundcraft_cli=args.soundcraft,
@@ -141,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             print(finish_message(args.out, report), file=sys.stderr)
         elif args.cmd == "analyze":
             from .analyze import analyze
-            res = analyze(args.song, drums=args.drums, bpm=args.bpm)
+            res = analyze(args.song, drums=args.drums, bpm=args.bpm, steady=args.steady)
             print(json.dumps(res.__dict__, indent=2))
         elif args.cmd == "ears":
             from .ears import analyse

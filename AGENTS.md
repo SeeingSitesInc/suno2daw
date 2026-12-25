@@ -33,6 +33,8 @@ song2daw run "<song file>" -o "<output folder>"
 - Success: exit code 0, and `<output folder>/song.scraft` and `<output folder>/renders/preview.wav` exist.
 - Read the `tempo ... BPM` line. If the user says the song is at a different tempo, or the value is
   clearly double or half (above 170 or below 70 for a pop song), rerun with `--bpm <value>`.
+  "98.10 to 121.40 BPM, changing" means the band speeds up and slows down and the bars follow it; if the
+  user says the tempo is fixed, rerun with `--steady`.
 - `can't decode`: the format needs ffmpeg (`brew install ffmpeg`), or convert the file to WAV.
 - `demucs failed`: the first run downloads the model from dl.fbaipublicfiles.com. Check the network,
   or use `--stems` with existing stems.

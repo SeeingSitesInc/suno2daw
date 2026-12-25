@@ -7,7 +7,7 @@ below works with plain commands; no MCP client is needed. Run every command from
 
 | | |
 |---|---|
-| Tempo | $bpm BPM, $beats_per_bar/4 |
+| Tempo | $tempo, $beats_per_bar/4 |
 | Key | $key (detector confidence $key_conf) |
 | Length | $duration s |
 | Timeline | bar 1 is an empty lead-in; **bar 2 beat 1 is the song's first downbeat** |

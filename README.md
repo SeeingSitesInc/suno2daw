@@ -166,14 +166,15 @@ note by note: pitch must match exactly and the onset must be within 1/8 beat. Th
 
 | | Raw F1 | After cleanup F1 | Precision | Recall |
 |---|---|---|---|---|
-| Drums | 0.91 | 0.91 | 0.99 | 0.83 |
+| Drums | 0.99 | 0.99 | 0.99 | 0.99 |
 | Bass | 0.55 | 0.76 | 0.82 | 0.71 |
 | Keys (chords) | 0.84 | 0.97 | 0.94 | 1.00 |
 | Synth arp | 0.81 | 1.00 | 1.00 | 1.00 |
 | Lead line | 0.96 | 0.96 | 1.00 | 0.93 |
 
 **From one mixed file** (`--from-mix`: the stems are summed and the full pipeline runs, Demucs
-included, as it would on a real song):
+included, as it would on a real song; measured before hats under a snare were written, which adds to
+the drums):
 
 | | After cleanup F1 | Precision | Recall |
 |---|---|---|---|
@@ -198,13 +199,24 @@ Two steps exist because of what separation does to transcription:
 Real songs are denser than this benchmark, so plan on a correction pass. Fixing transcription against
 the `Ref` stems is the first item in the producer checklist for that reason.
 
+- **Octave phantoms:** a transcriber often also hears the note an octave below the one played. Where
+  the octave above is louder and the lower pitch is 6 dB or more weaker in the audio, the lower note
+  is dropped. With the benchmark's other parts bled into each stem on purpose, that removed 116 of
+  160 phantoms and none of 601 real notes.
+
+**Tempo that moves.** When the beats clearly leave a straight grid (a live band speeding up, a slow
+ending), song2daw follows them: the session, the MIDI files and `daw-export/` get a tempo map with one
+tempo per bar, and notes are placed on those bars. On drum loops sliding from 98 to 122 BPM, wandering
+like a live band or switching tempo each section, beats land within 0.07 of a beat (95th percentile).
+`--steady` keeps one tempo whatever the beats do.
+
 Known weak spots:
-- phantom notes an octave *below* real ones in busy stems. Their measured energy looks like a real
-  note's, so no rule removes them yet.
-- hi-hats that land exactly on a snare are dropped.
+- some octave phantoms remain in busy stems, mostly where another part really is playing that note.
+- a hi-hat struck with a very bright snare can't be heard apart from it, so it is written only where
+  the hats keep an even pulse on both sides.
 - bass notes re-struck while the previous one is still ringing are sometimes merged.
-- tempo changes aren't supported: the grid is one fixed tempo. That suits generated songs and most
-  electronic and pop music, but a live band that speeds up and slows down will drift against it..
+- a sudden slow-down over the last few beats is smoothed, so the very last notes can be up to half a
+  beat out.
 
 Separation of the 41 s benchmark took 16 s on a 4-core cloud CPU (htdemucs_6s, one shift), so about
 0.4x the song's length plus model start-up. A GPU is much faster. The first run downloads about 80 MB of model weights from `dl.fbaipublicfiles.com`.

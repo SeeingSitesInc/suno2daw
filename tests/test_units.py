@@ -9,7 +9,7 @@ import pytest
 import soundfile as sf
 
 from song2daw import analyze as an
-from song2daw.build import Part, SessionPlan, audio_offset_seconds
+from song2daw.build import Part, SessionPlan, audio_offset_seconds, session_tempos
 from song2daw.clean import (clean_part, key_snap, merge_fragments, monophonic, quantize, remove_overtones,
                             retime)
 from song2daw.ears import analyse, compare
@@ -221,3 +221,87 @@ def test_unknown_parts_are_refused_before_separation(tmp_path):
     with pytest.raises(ValueError, match="unknown part in --parts: keys"):
         run(Options(out=tmp_path / "out", mix=tmp_path / "missing.mp3", parts={"keys"}))
     assert not (tmp_path / "out").exists()
+
+
+def _band(bpms, sr=22050):
+    """Kick and snare on the beats and hats between, one tempo per beat. Returns the beat times and audio."""
+    rng = np.random.default_rng(1)
+    beats = 0.6 + np.concatenate([[0.0], np.cumsum(60.0 / np.asarray(bpms, float))])
+    y = np.zeros(int((beats[-1] + 1) * sr))
+    t = np.arange(int(0.2 * sr)) / sr
+    kick = np.sin(2 * np.pi * (50 + 90 * np.exp(-t * 40)) * t) * np.exp(-t * 14)
+    snare = rng.standard_normal(len(t)) * np.exp(-t * 22) * 0.4
+    hat = np.diff(rng.standard_normal(len(t) + 1)) * np.exp(-t * 80) * 0.2
+    for i in range(len(beats) - 1):
+        for at, sound in ((beats[i], snare if i % 2 else kick), ((beats[i] + beats[i + 1]) / 2, hat)):
+            y[int(at * sr):int(at * sr) + len(t)] += sound
+    return beats[:-1], y / np.abs(y).max() * 0.9
+
+
+def test_the_grid_follows_a_band_that_speeds_up_and_only_then(tmp_path):
+    beats, y = _band(np.linspace(100, 124, 80))
+    sf.write(tmp_path / "band.wav", y, 22050)
+    a = an.analyze(tmp_path / "band.wav", bpm=110)
+    assert a.tempo_map and a.tempos()[0][1] < 106 < 118 < a.tempos()[-1][1]
+    placed = np.array([a.beat_at(b) for b in beats])
+    off = placed - np.arange(len(beats))
+    assert np.abs(off - np.round(np.median(off))).max() < 0.15
+    # Asked to stay steady, or given a steady song, it is one tempo.
+    assert not an.analyze(tmp_path / "band.wav", bpm=110, steady=True).tempo_map
+    _, y = _band(np.full(80, 110.0))
+    sf.write(tmp_path / "steady.wav", y, 22050)
+    steady = an.analyze(tmp_path / "steady.wav", bpm=112)
+    assert not steady.tempo_map
+
+
+def test_a_moving_tempo_reaches_the_session_and_the_midi(tmp_path):
+    a = an.Analysis(bpm=110, first_downbeat=0.5, beats_per_bar=4, key="A minor", key_confidence=1.0, duration=9.0,
+                    tempo_map=[[0.0, 0.5], [4.0, 2.9], [8.0, 4.9]])  # 100 BPM, then 120
+    a.save(tmp_path / "a.json")
+    assert an.Analysis.load(tmp_path / "a.json") == a
+    assert [round(b, 6) for b in (a.beat_at(0.5), a.beat_at(2.9), a.beat_at(3.9), a.beat_at(0.2), a.beat_at(5.4))] == \
+        [0, 4, 6, -0.5, 9]
+    steps = [p for c, p in SessionPlan(a, []).build_steps() if c == "event.tempo"]
+    assert steps == [{"bpm": 100.0}, {"bpm": 120.0, "at": "bars_beats:3|1|000"}]
+    # A note heard at 3.9 s comes back at 3.9 s plus the lead-in, whatever the tempo did on the way.
+    midi = write_midi(tmp_path / "x.mid", retime([Note(3.9, 4.4, 60)], a, 4), session_tempos(a))
+    note, = read_midi_seconds(midi)
+    assert note.start == pytest.approx(3.9 + audio_offset_seconds(a), abs=0.005)
+
+
+def _snare_and_hats(hat_on_snare, sr=44100):
+    from scipy.signal import butter, lfilter
+    rng = np.random.default_rng(2)
+    y = np.zeros(9 * sr)
+    t = np.arange(int(0.3 * sr)) / sr
+    tone = lambda lo, hi: lfilter(*butter(2, [lo / (sr / 2), hi / (sr / 2)], "band"), rng.standard_normal(len(t)))  # noqa: E731
+    for i in range(32):
+        at = int((0.1 + i * 0.25) * sr)
+        if i % 4 == 2:
+            y[at:at + len(t)] += (tone(500, 8000) + np.sin(2 * np.pi * 200 * t) * 0.6) * np.exp(-t * 20)
+            if not hat_on_snare:
+                continue
+        y[at:at + len(t)] += tone(7000, 16000) * np.exp(-t * 70) * 0.6
+    return y / np.abs(y).max() * 0.9
+
+
+@pytest.mark.parametrize("hat_on_snare", [True, False])
+def test_a_hat_struck_with_the_snare_is_heard(tmp_path, hat_on_snare):
+    sf.write(tmp_path / "d.wav", _snare_and_hats(hat_on_snare), 44100)
+    got = transcribe_drums(tmp_path / "d.wav")
+    snares = [n.start for n in got if n.pitch == SNARE]
+    assert len(snares) == 8
+    under = sum(any(abs(n.start - s) < 0.03 for n in got if n.pitch == CLOSED_HAT) for s in snares)
+    assert under >= 7 if hat_on_snare else under <= 1
+
+
+def test_a_phantom_an_octave_down_is_dropped_and_a_real_octave_kept(tmp_path):
+    from song2daw.bleed import PitchEnergy, drop_suboctaves
+    sr = 22050
+    hz = lambda m: 440 * 2 ** ((m - 69) / 12)  # noqa: E731
+    single = _tone([hz(64)], 1.0, sr) + 0.05 * _tone([hz(52)], 1.0, sr)
+    octave = _tone([hz(64)], 1.0, sr) + 0.8 * _tone([hz(52)], 1.0, sr)
+    sf.write(tmp_path / "k.wav", 0.4 * np.concatenate([single, octave]), sr)
+    notes = [Note(0, 1, 64, 95), Note(0, 1, 52, 70), Note(1, 2, 64, 95), Note(1, 2, 52, 90)]
+    kept, n = drop_suboctaves(notes, PitchEnergy(tmp_path / "k.wav"))
+    assert n == 1 and notes[1] not in kept

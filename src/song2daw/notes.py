@@ -47,19 +47,26 @@ class BeatNote:
 def write_midi(
     path: str | Path,
     notes: list[BeatNote],
-    bpm: float,
+    bpm: float | list[tuple[float, float]],
     *,
     name: str = "",
     channel: int = 0,
     numerator: int = 4,
     denominator: int = 4,
 ) -> Path:
-    """Write ``notes`` as a type-1 SMF at a constant ``bpm``. Beats become ticks at ``PPQ``."""
+    """Write ``notes`` as a type-1 SMF at ``bpm``: one tempo, or (beat, BPM) where each starts.
+    Beats become ticks at ``PPQ``."""
     path = Path(path)
     mid = mido.MidiFile(type=1, ticks_per_beat=PPQ)
     meta = mido.MidiTrack()
-    meta.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(bpm), time=0))
+    tempos = [(0.0, bpm)] if isinstance(bpm, (int, float)) else bpm
+    meta.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(tempos[0][1]), time=0))
     meta.append(mido.MetaMessage("time_signature", numerator=numerator, denominator=denominator, time=0))
+    at = 0
+    for beat, value in tempos[1:]:
+        tick = round(beat * PPQ)
+        meta.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(value), time=tick - at))
+        at = tick
     mid.tracks.append(meta)
 
     track = mido.MidiTrack()

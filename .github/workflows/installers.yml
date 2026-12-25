@@ -136,6 +136,10 @@ jobs:
           test ! -e /opt/song2daw && test ! -e /usr/local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour and a published version lives on in the
@@ -224,6 +228,10 @@ jobs:
           test ! -e ~/.local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour and a published version lives on in the
@@ -292,6 +300,10 @@ jobs:
           if (Test-Path "$app\python") { throw "uninstall left files behind" }
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           # The release job downloads these within the hour and a published version lives on in the

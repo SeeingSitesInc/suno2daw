@@ -21,6 +21,7 @@ A full render in the library wins over the starter copy of the same instrument.
 
 from __future__ import annotations
 
+import atexit
 import concurrent.futures as cf
 import json
 import os
@@ -29,6 +30,8 @@ import re
 import shutil
 import struct
 import sys
+import tarfile
+import threading
 import time
 import tempfile
 import urllib.parse
@@ -240,25 +243,64 @@ def raw_url(entry: Entry, path: str) -> str:
     return f"https://raw.githubusercontent.com/{entry.repo}/{entry.commit}/{urllib.parse.quote(path)}"
 
 
+def archive_url(entry: Entry) -> str:
+    """The whole repository, as one file, from the host GitHub serves clones from."""
+    return f"https://codeload.github.com/{entry.repo}/tar.gz/{entry.commit}"
+
+
 
 def retry_after(err: OSError, attempt: int) -> float:
     """How long to wait before asking again, in seconds.
 
-    A kit is thousands of small recordings fetched eight at a time, so the far end answers 503
-    ``Backend.max_conn reached`` under the load we are making ourselves - as it did mid-build on
-    2026-12-25. Asking again in the same millisecond only repeats the question at the worst
-    moment, and the four attempts were spent inside a second. Wait as the server asks when it
-    says (``Retry-After``), otherwise 1, 2 then 4 seconds, each with up to half as much again, so
-    eight parallel downloads do not all come back at once.
+    A kit is thousands of small recordings fetched a few at a time, so the far end answers 503
+    ``Backend.max_conn reached`` under the load we are making ourselves - as it did three times on
+    2026-12-25. ``Backend.max_conn`` is the far end asking for fewer connections, and it does not
+    clear in a second, so a 503 waits in tens of seconds - 5, 10, 20, 40 - while everything else
+    keeps a short 1, 2, 4, 8. Each wait carries up to half as much again, so parallel downloads do
+    not all come back at once, and none exceeds a minute.
+
+    ``Retry-After`` is obeyed when the server sends a longer wait than that, and ignored when it
+    sends a shorter one: the CDN's 503 for this carried ``Retry-After: 0``, which turned six
+    attempts into four seconds and ended a forty-minute build on one 11 KB text file.
     """
+    base = 5.0 if getattr(err, "code", None) == 503 else 1.0
+    backoff = min(base * float(2**attempt) * (1.0 + random.random() / 2), 60.0)
     headers = getattr(err, "headers", None)
     asked = headers.get("Retry-After") if headers is not None else None
     try:
         if asked is not None:
-            return min(float(asked), 30.0)
+            return min(max(float(asked), backoff), 60.0)
     except (TypeError, ValueError):
         pass
-    return float(2**attempt) * (1.0 + random.random() / 2)
+    return backoff
+
+
+# -- not all at once ----------------------------------------------------------------------------
+#
+# "HTTP Error 503: Backend.max_conn reached" is not a rate limit that time cures: it is the far end
+# saying this client has too many connections open. Waiting in one thread while the other seven keep
+# downloading changes nothing, which is why a longer backoff alone still lost the Linux builds on
+# 25 December. So the first thread to be refused stops all of them for a while.
+
+_quiet_until = 0.0
+_quiet_lock = threading.Lock()
+
+
+def hold_everyone_back(seconds: float) -> None:
+    """Stop every download for ``seconds``, because the far end asked for fewer connections."""
+    global _quiet_until
+    with _quiet_lock:
+        _quiet_until = max(_quiet_until, time.monotonic() + seconds)
+
+
+def wait_for_quiet() -> None:
+    """Block while a hold is in force, so the connections really do go away."""
+    while True:
+        with _quiet_lock:
+            left = _quiet_until - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(left, 2.0))
 
 
 class Fetcher:
@@ -266,6 +308,60 @@ class Fetcher:
 
     def __init__(self, entry: Entry, cache: Path, log: Callable[[str], None] = print):
         self.entry, self.cache, self.log = entry, cache, log
+        self._unpacked: Path | None = None
+        self._unpack_lock = threading.Lock()
+
+    def whole_repo(self) -> Path:
+        """Fetch the whole repository in one request, unpacked in a temporary directory.
+
+        A kit is thousands of files, and GitHub's file host answers 503 ``Backend.max_conn
+        reached`` when too many connections come from one place - on a hosted build runner that
+        place is shared with everyone else building that minute, so waiting does not always clear
+        it: on 2026-12-25 one 3.5 KB text file was refused six times over two and a half minutes
+        and ended a forty-minute build. Clones come from a different host with no such limit, so
+        when patience runs out we ask that one for everything at once. The copy is temporary and
+        separate from the cache, so only the files actually wanted are kept and the installer the
+        build is staging does not grow.
+        """
+        with self._unpack_lock:
+            if self._unpacked is not None:
+                return self._unpacked
+            work = Path(tempfile.mkdtemp(prefix="song2daw-repo-"))
+            atexit.register(shutil.rmtree, work, True)
+            tar = work / "repo.tar.gz"
+            self.log(f"  asking {self.entry.repo} for the whole repository in one request instead")
+            req = urllib.request.Request(archive_url(self.entry), headers={"User-Agent": "song2daw"})
+            for attempt in range(4):
+                try:
+                    with urllib.request.urlopen(req, timeout=600) as r, open(tar, "wb") as f:
+                        shutil.copyfileobj(r, f, 1 << 20)
+                    break
+                except OSError as e:
+                    if attempt == 3:
+                        raise RuntimeError(f"could not download {self.entry.repo}: {e}") from e
+                    wait = retry_after(e, attempt)
+                    self.log(f"  the whole repository: {e}; waiting {wait:.0f}s")
+                    time.sleep(wait)
+            out = work / "files"
+            with tarfile.open(tar, "r:gz") as f:
+                for member in f:
+                    if not member.isfile():
+                        continue
+                    # The archive holds one top directory, <repo>-<commit>; paths below it are the
+                    # repository's own. Anything climbing out of it is not a file we asked for.
+                    parts = Path(member.name).parts[1:]
+                    if not parts or ".." in parts or Path(member.name).is_absolute():
+                        continue
+                    dest = out.joinpath(*parts)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    source = f.extractfile(member)
+                    if source is None:
+                        continue
+                    with source, open(dest, "wb") as handle:
+                        shutil.copyfileobj(source, handle, 1 << 20)
+            tar.unlink()
+            self._unpacked = out
+            return out
 
     def local(self, path: str) -> Path:
         return self.cache / path
@@ -277,15 +373,28 @@ class Fetcher:
         dest.parent.mkdir(parents=True, exist_ok=True)
         req = urllib.request.Request(raw_url(self.entry, path), headers={"User-Agent": "song2daw"})
         tmp = dest.with_name(dest.name + ".part")
-        for attempt in range(4):
+        # Six attempts, because a saturated backend can refuse four inside half a minute.
+        for attempt in range(6):
             try:
+                wait_for_quiet()
                 with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
                     shutil.copyfileobj(r, f, 1 << 20)
                 break
             except OSError as e:
-                if attempt == 3 or getattr(e, "code", None) == 404:
+                if getattr(e, "code", None) == 404:
                     raise RuntimeError(f"could not download {path} from {self.entry.repo}: {e}") from e
-                time.sleep(retry_after(e, attempt))
+                if attempt == 5:
+                    source = self.whole_repo() / path
+                    if not source.is_file():
+                        raise RuntimeError(f"could not download {path} from {self.entry.repo}: {e}") from e
+                    shutil.copyfile(source, tmp)
+                    break
+                wait = retry_after(e, attempt)
+                if getattr(e, "code", None) == 503:
+                    hold_everyone_back(wait)
+                # Say so: a silent retry made a one-file failure look instant in the build log.
+                self.log(f"  {path}: {e}; waiting {wait:.0f}s, then attempt {attempt + 2} of 6")
+                time.sleep(wait)
         tmp.replace(dest)
         return dest
 
@@ -297,7 +406,9 @@ class Fetcher:
         if not todo:
             return
         self.log(f"  downloading {len(todo)} recordings")
-        with cf.ThreadPoolExecutor(8) as pool:
+        # Four at a time, not eight: the kits that failed were being fetched as fast as one client
+        # is allowed to, and a refused connection costs far more than the extra minute.
+        with cf.ThreadPoolExecutor(4) as pool:
             for _ in pool.map(self.get, todo):
                 pass
 

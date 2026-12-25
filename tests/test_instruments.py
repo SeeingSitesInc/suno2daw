@@ -196,18 +196,36 @@ def _headers(pairs: dict[str, str]) -> email.message.Message:
     return m
 
 
-def test_a_server_asking_us_to_wait_is_obeyed_up_to_half_a_minute():
-    assert lib.retry_after(http_error(503, {"Retry-After": "7"}), 0) == 7.0
-    assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 30.0
+def test_a_server_asking_us_to_wait_longer_is_obeyed_up_to_a_minute():
+    # Longer than our own backoff: obeyed.
+    assert lib.retry_after(http_error(503, {"Retry-After": "20"}), 0) == 20.0
+    assert lib.retry_after(http_error(503, {"Retry-After": "600"}), 0) == 60.0
+    # Shorter: ignored. This CDN sends "Retry-After: 0" with Backend.max_conn, which turned six
+    # attempts into four seconds and ended a forty-minute build on one text file.
+    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "0"}), 0) <= 7.5
+    assert 10.0 <= lib.retry_after(http_error(503, {"Retry-After": "2"}), 1) <= 15.0
     # A date, or nonsense, is not a number of seconds: fall back to the usual wait.
-    assert 1.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) < 1.5
+    assert 5.0 <= lib.retry_after(http_error(503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 0) <= 7.5
 
 
-def test_waits_grow_and_are_jittered_so_eight_downloads_do_not_return_together():
-    for attempt, low in enumerate([1.0, 2.0, 4.0]):
+def test_a_saturated_backend_is_given_tens_of_seconds_not_one():
+    # 503 Backend.max_conn is the far end asking for fewer connections; it does not clear in a
+    # second, and the Linux installer died twice on a kit file while we asked again inside one.
+    for attempt, low in enumerate([5.0, 10.0, 20.0, 40.0]):
         waits = {lib.retry_after(http_error(503), attempt) for _ in range(40)}
+        assert all(low <= w <= min(low * 1.5, 60.0) for w in waits), (attempt, sorted(waits)[:3])
+        assert len(waits) > 1, "every wait was identical, so nothing is spread out"
+    # Six attempts of that is over two minutes of patience, and no single wait exceeds a minute.
+    assert lib.retry_after(http_error(503), 5) == 60.0
+
+
+def test_other_failures_keep_the_short_backoff():
+    for attempt, low in enumerate([1.0, 2.0, 4.0, 8.0]):
+        waits = {lib.retry_after(http_error(500), attempt) for _ in range(40)}
         assert all(low <= w < low * 1.5 for w in waits), (attempt, sorted(waits)[:3])
         assert len(waits) > 1, "every wait was identical, so nothing is spread out"
+    # A plain OSError (a dropped connection) has no code at all.
+    assert 1.0 <= lib.retry_after(OSError("connection reset"), 0) < 1.5
 
 
 def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_path, monkeypatch):
@@ -235,11 +253,98 @@ def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_pa
 
     monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(lib.time, "sleep", lambda s: waited.append(s))
+    # The shared hold has a test of its own; here we only care about this download's waits.
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
     f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
     assert f.get("a/b.wav").read_bytes() == b"recording"
     assert len(calls) == 3, "it should have tried three times"
-    assert [1.0 <= w < 3.0 for w in waited] == [True, True], waited
+    # A 503 waits in tens of seconds now: 5 then 10, each with up to half as much again.
+    assert [5.0 <= waited[0] < 7.5, 10.0 <= waited[1] < 15.0] == [True, True], waited
     assert not list(tmp_path.glob("**/*.part")), "the part file is renamed, not left behind"
+
+
+def test_a_file_the_cdn_keeps_refusing_arrives_in_the_whole_repository(tmp_path, monkeypatch):
+    # The real failure of 2026-12-25: one 3.5 KB text file refused six times over two and a half
+    # minutes, from an address shared with every other build running that minute. Clones come from
+    # another host without that limit, so the last resort is one request for the lot.
+    import io
+    import tarfile as tar
+
+    archive = io.BytesIO()
+    with tar.open(fileobj=archive, mode="w:gz") as t:
+        for name, body in [("r-c/a/b.wav", b"recording"), ("r-c/unwanted.wav", b"not asked for"),
+                           ("../escape.wav", b"climbing out")]:
+            info = tar.TarInfo(name)
+            info.size = len(body)
+            t.addfile(info, io.BytesIO(body))
+    whole = archive.getvalue()
+
+    class Body(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    asked = []
+
+    def urlopen(req, timeout=None):
+        asked.append(req.full_url)
+        if "codeload" in req.full_url:
+            return Body(whole)
+        raise http_error(503, {"X-Note": "Backend.max_conn reached"})
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    said = []
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=said.append)
+    assert f.get("a/b.wav").read_bytes() == b"recording"
+    # Six attempts at the file itself first, and only then one request for the repository.
+    assert len([u for u in asked if "raw.githubusercontent" in u]) == 6
+    assert [u for u in asked if "codeload" in u] == ["https://codeload.github.com/o/r/tar.gz/c"]
+    assert any("whole repository" in m for m in said)
+    # A second refused file does not fetch the repository again.
+    (tmp_path / "a" / "b.wav").unlink()
+    f.get("a/b.wav")
+    assert len([u for u in asked if "codeload" in u]) == 1
+    # Only the file asked for is kept beside the cache, and nothing climbed out of the archive.
+    assert not (tmp_path / "unwanted.wav").exists()
+    assert not (tmp_path.parent / "escape.wav").exists()
+
+
+def test_a_whole_repository_that_has_not_got_the_file_still_fails(tmp_path, monkeypatch):
+    import io
+    import tarfile as tar
+
+    archive = io.BytesIO()
+    with tar.open(fileobj=archive, mode="w:gz") as t:
+        info = tar.TarInfo("r-c/something/else.wav")
+        info.size = 4
+        t.addfile(info, io.BytesIO(b"nope"))
+    whole = archive.getvalue()
+
+    class Body(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        if "codeload" in req.full_url:
+            return Body(whole)
+        raise http_error(503)
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    with pytest.raises(RuntimeError, match="could not download"):
+        f.get("a/b.wav")
 
 
 def test_a_missing_file_fails_at_once_without_waiting(tmp_path, monkeypatch):
@@ -250,3 +355,62 @@ def test_a_missing_file_fails_at_once_without_waiting(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="could not download"):
         f.get("a/missing.wav")
     assert waited == [], "a file that is not there will not appear if we wait"
+
+
+def test_a_refused_connection_stops_every_download_not_just_the_one(monkeypatch):
+    # Backend.max_conn is the far end saying this client has too many connections open, so the
+    # thread that is refused holds the others back: waiting alone while the other downloads keep
+    # going is what let the Linux installers die twice on 25 December.
+    clock = [1000.0]
+    monkeypatch.setattr(lib.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(lib.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(lib, "_quiet_until", 0.0)
+
+    lib.hold_everyone_back(12.0)
+    lib.wait_for_quiet()
+    assert clock[0] >= 1012.0, "wait_for_quiet returned before the hold was over"
+
+    # A hold already in force is never shortened by a smaller one.
+    lib.hold_everyone_back(30.0)
+    held_until = lib._quiet_until
+    lib.hold_everyone_back(0.5)
+    assert lib._quiet_until == held_until
+
+    # With no hold in force nothing waits at all.
+    monkeypatch.setattr(lib, "_quiet_until", 0.0)
+    before = clock[0]
+    lib.wait_for_quiet()
+    assert clock[0] == before
+
+
+def test_a_busy_server_holds_everyone_back_before_the_next_attempt(tmp_path, monkeypatch):
+    held: list[float] = []
+    calls: list[str] = []
+
+    class Body:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def read(self, n: int = -1) -> bytes:
+            out, self.data = self.data[:n] if n and n > 0 else self.data, b"" if not n or n < 0 else self.data[n:]
+            return out
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) < 2:
+            raise http_error(503)
+        return Body(b"recording")
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: held.append(s))
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    assert f.get("a/b.wav").read_bytes() == b"recording"
+    assert len(held) == 1 and 5.0 <= held[0] < 7.5, held

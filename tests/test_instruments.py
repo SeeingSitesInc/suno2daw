@@ -248,6 +248,9 @@ def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_pa
 
     monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(lib.time, "sleep", lambda s: waited.append(s))
+    # The shared hold has a test of its own; here we only care about this download's waits.
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
     f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
     assert f.get("a/b.wav").read_bytes() == b"recording"
     assert len(calls) == 3, "it should have tried three times"
@@ -264,3 +267,62 @@ def test_a_missing_file_fails_at_once_without_waiting(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="could not download"):
         f.get("a/missing.wav")
     assert waited == [], "a file that is not there will not appear if we wait"
+
+
+def test_a_refused_connection_stops_every_download_not_just_the_one(monkeypatch):
+    # Backend.max_conn is the far end saying this client has too many connections open, so the
+    # thread that is refused holds the others back: waiting alone while the other downloads keep
+    # going is what let the Linux installers die twice on 25 December.
+    clock = [1000.0]
+    monkeypatch.setattr(lib.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(lib.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(lib, "_quiet_until", 0.0)
+
+    lib.hold_everyone_back(12.0)
+    lib.wait_for_quiet()
+    assert clock[0] >= 1012.0, "wait_for_quiet returned before the hold was over"
+
+    # A hold already in force is never shortened by a smaller one.
+    lib.hold_everyone_back(30.0)
+    held_until = lib._quiet_until
+    lib.hold_everyone_back(0.5)
+    assert lib._quiet_until == held_until
+
+    # With no hold in force nothing waits at all.
+    monkeypatch.setattr(lib, "_quiet_until", 0.0)
+    before = clock[0]
+    lib.wait_for_quiet()
+    assert clock[0] == before
+
+
+def test_a_busy_server_holds_everyone_back_before_the_next_attempt(tmp_path, monkeypatch):
+    held: list[float] = []
+    calls: list[str] = []
+
+    class Body:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def read(self, n: int = -1) -> bytes:
+            out, self.data = self.data[:n] if n and n > 0 else self.data, b"" if not n or n < 0 else self.data[n:]
+            return out
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) < 2:
+            raise http_error(503)
+        return Body(b"recording")
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: held.append(s))
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    assert f.get("a/b.wav").read_bytes() == b"recording"
+    assert len(held) == 1 and 5.0 <= held[0] < 7.5, held

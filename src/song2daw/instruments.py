@@ -29,6 +29,7 @@ import re
 import shutil
 import struct
 import sys
+import threading
 import time
 import tempfile
 import urllib.parse
@@ -267,6 +268,34 @@ def retry_after(err: OSError, attempt: int) -> float:
     return min(base * float(2**attempt) * (1.0 + random.random() / 2), 60.0)
 
 
+# -- not all at once ----------------------------------------------------------------------------
+#
+# "HTTP Error 503: Backend.max_conn reached" is not a rate limit that time cures: it is the far end
+# saying this client has too many connections open. Waiting in one thread while the other seven keep
+# downloading changes nothing, which is why a longer backoff alone still lost the Linux builds on
+# 25 December. So the first thread to be refused stops all of them for a while.
+
+_quiet_until = 0.0
+_quiet_lock = threading.Lock()
+
+
+def hold_everyone_back(seconds: float) -> None:
+    """Stop every download for ``seconds``, because the far end asked for fewer connections."""
+    global _quiet_until
+    with _quiet_lock:
+        _quiet_until = max(_quiet_until, time.monotonic() + seconds)
+
+
+def wait_for_quiet() -> None:
+    """Block while a hold is in force, so the connections really do go away."""
+    while True:
+        with _quiet_lock:
+            left = _quiet_until - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(left, 2.0))
+
+
 class Fetcher:
     """Reads repository files over HTTPS, caching them under ``cache``."""
 
@@ -286,13 +315,17 @@ class Fetcher:
         # Six attempts, because a saturated backend can refuse four inside half a minute.
         for attempt in range(6):
             try:
+                wait_for_quiet()
                 with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
                     shutil.copyfileobj(r, f, 1 << 20)
                 break
             except OSError as e:
                 if attempt == 5 or getattr(e, "code", None) == 404:
                     raise RuntimeError(f"could not download {path} from {self.entry.repo}: {e}") from e
-                time.sleep(retry_after(e, attempt))
+                wait = retry_after(e, attempt)
+                if getattr(e, "code", None) == 503:
+                    hold_everyone_back(wait)
+                time.sleep(wait)
         tmp.replace(dest)
         return dest
 
@@ -304,7 +337,9 @@ class Fetcher:
         if not todo:
             return
         self.log(f"  downloading {len(todo)} recordings")
-        with cf.ThreadPoolExecutor(8) as pool:
+        # Four at a time, not eight: the kits that failed were being fetched as fast as one client
+        # is allowed to, and a refused connection costs far more than the extra minute.
+        with cf.ThreadPoolExecutor(4) as pool:
             for _ in pool.map(self.get, todo):
                 pass
 

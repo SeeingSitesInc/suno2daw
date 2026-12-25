@@ -23,6 +23,9 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  # Without this the token cannot read the checks, and a block of permissions grants nothing it
+  # does not name: the first sweep died on a silent 403 and merged nothing.
+  checks: read
 
 jobs:
   auto-merge:
@@ -53,7 +56,8 @@ jobs:
 
             # Dependabot writes what kind of update this is into the commit message. No metadata
             # means the branch was pushed to by hand, so a human should look at it.
-            msg=$(gh api "repos/$REPO/commits/$head" --jq '.commit.message') || continue
+            msg=$(gh api "repos/$REPO/commits/$head" --jq '.commit.message') \
+              || { echo "#$n: the commit message could not be read."; continue; }
             case "$msg" in
               *"update-type: version-update:semver-major"*)
                 echo "#$n contains a major update; leaving it for review."; continue ;;
@@ -65,7 +69,8 @@ jobs:
             # Only this repository's own checks count. Other apps post checks that are expected to
             # fail on a pull request branch, and this job must not wait on itself.
             checks=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" \
-              --jq '[.check_runs[] | select(.app.slug == "github-actions") | select(.name != "auto-merge")]') || continue
+              --jq '[.check_runs[] | select(.app.slug == "github-actions") | select(.name != "auto-merge")]') \
+              || { echo "#$n: the checks could not be read."; continue; }
             if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
               echo "#$n has no checks yet; leaving it for the next sweep."; continue
             fi

@@ -32,6 +32,14 @@ on:
       - ".github/workflows/installers.yml"
   workflow_dispatch:
 
+# One build of a branch at a time. Every push used to start a whole second matrix beside the last,
+# so four pushes on 25 December left fifteen sets of installers - seventeen gigabytes - in the
+# repository's artifact storage, and the account ran out. A superseded pull request build is
+# cancelled; a push to main or a tag is never cancelled, because that is the one that publishes.
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -136,15 +144,18 @@ jobs:
           test ! -e /opt/song2daw && test ! -e /usr/local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          # The release job downloads these within the hour, and a published version lives on in
-          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
-          # days; 107 of them filled the account's artifact storage, and uploads then failed in
-          # every repository on the account. Nothing downloads a pull request's copies at all,
-          # so they go after a day; a push keeps its set for three, long enough to pull a build
-          # off a run by hand.
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
+          # The release job downloads these within the hour and a published version lives on in the
+          # release itself, so nothing needs them the day after. Without a limit each run's ~6 GB of
+          # installers is kept for 90 days; 107 of them filled the account's artifact storage, and
+          # uploads then failed across the whole account - including another repository's test
+          # report, whose job went red because it could not upload one.
+          retention-days: 1
           name: installer-macos-${{ matrix.arch }}
           path: dist/*.pkg
           compression-level: 0
@@ -225,15 +236,18 @@ jobs:
           test ! -e ~/.local/bin/song2daw
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          # The release job downloads these within the hour, and a published version lives on in
-          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
-          # days; 107 of them filled the account's artifact storage, and uploads then failed in
-          # every repository on the account. Nothing downloads a pull request's copies at all,
-          # so they go after a day; a push keeps its set for three, long enough to pull a build
-          # off a run by hand.
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
+          # The release job downloads these within the hour and a published version lives on in the
+          # release itself, so nothing needs them the day after. Without a limit each run's ~6 GB of
+          # installers is kept for 90 days; 107 of them filled the account's artifact storage, and
+          # uploads then failed across the whole account - including another repository's test
+          # report, whose job went red because it could not upload one.
+          retention-days: 1
           name: installer-linux-${{ matrix.arch }}
           path: |
             dist/*.deb
@@ -294,15 +308,18 @@ jobs:
           if (Test-Path "$app\python") { throw "uninstall left files behind" }
 
       - name: Keep the installer (only after every test above passed)
+        # A pull request publishes nothing: the release job below never runs on one, so its ~6 GB of
+        # installers would sit in the account's storage for a day for nobody. The job has already
+        # built and installed them, which is what a pull request is checking.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          # The release job downloads these within the hour, and a published version lives on in
-          # the release itself. Without a limit, each run's ~6 GB of installers is kept for 90
-          # days; 107 of them filled the account's artifact storage, and uploads then failed in
-          # every repository on the account. Nothing downloads a pull request's copies at all,
-          # so they go after a day; a push keeps its set for three, long enough to pull a build
-          # off a run by hand.
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
+          # The release job downloads these within the hour and a published version lives on in the
+          # release itself, so nothing needs them the day after. Without a limit each run's ~6 GB of
+          # installers is kept for 90 days; 107 of them filled the account's artifact storage, and
+          # uploads then failed across the whole account - including another repository's test
+          # report, whose job went red because it could not upload one.
+          retention-days: 1
           name: installer-windows-x64
           path: |
             dist/*-setup.exe

@@ -6,9 +6,10 @@ name: Tidy artifacts
 # repository, not just this one. Retention days alone were not enough, because several runs
 # a day fit inside a week.
 #
-# This keeps the newest few of each artifact and deletes the rest: after every Installers
-# run, once a day, and whenever you run it by hand (Actions -> Tidy artifacts -> Run
-# workflow) with your own number to keep. Published installers live on in their release, so
+# This keeps the newest of each artifact and deletes the rest: after every Installers run,
+# once a day, and whenever you run it by hand (Actions -> Tidy artifacts -> Run workflow)
+# with your own number to keep. One, not two: a set is about 6 GB, so keeping two of each
+# name is 12 GB on its own - which is roughly the whole allowance. Published installers live on in their release, so
 # nothing here is the only copy. Anything uploaded in the last hour is left alone, in case a
 # run is still on its way to the release job.
 
@@ -22,7 +23,7 @@ on:
     inputs:
       keep:
         description: How many of each artifact to keep
-        default: "2"
+        default: "1"
 
 permissions:
   actions: write
@@ -40,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          KEEP: ${{ inputs.keep || '2' }}
+          KEEP: ${{ inputs.keep || '1' }}
         run: |
           set -euo pipefail
           # GNU date on Linux, BSD date on macOS.

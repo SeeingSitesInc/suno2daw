@@ -49,8 +49,18 @@ jobs:
             pr=$(gh api "repos/$REPO/pulls/$n") || { echo "#$n could not be read."; continue; }
             head=$(jq -r '.head.sha' <<<"$pr")
 
+            # GitHub works out whether a branch still merges when something asks, not when the
+            # base moves, so a pull request whose base has just moved answers "unknown" for a few
+            # seconds. Asking a second time is what makes it work it out.
+            state=$(jq -r '.mergeable_state' <<<"$pr")
+            if [ "$state" = "unknown" ]; then
+              sleep 5
+              pr=$(gh api "repos/$REPO/pulls/$n") \
+                || { echo "#$n could not be read."; continue; }
+              state=$(jq -r '.mergeable_state' <<<"$pr")
+            fi
             # A branch that no longer merges cleanly needs a rebase, which is Dependabot's job.
-            if [ "$(jq -r '.mergeable_state' <<<"$pr")" = "dirty" ]; then
+            if [ "$state" = "dirty" ]; then
               echo "#$n conflicts with the base branch; leaving it."; continue
             fi
 

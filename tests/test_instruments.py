@@ -264,6 +264,89 @@ def test_a_busy_server_is_retried_after_a_wait_and_the_file_still_arrives(tmp_pa
     assert not list(tmp_path.glob("**/*.part")), "the part file is renamed, not left behind"
 
 
+def test_a_file_the_cdn_keeps_refusing_arrives_in_the_whole_repository(tmp_path, monkeypatch):
+    # The real failure of 2026-12-25: one 3.5 KB text file refused six times over two and a half
+    # minutes, from an address shared with every other build running that minute. Clones come from
+    # another host without that limit, so the last resort is one request for the lot.
+    import io
+    import tarfile as tar
+
+    archive = io.BytesIO()
+    with tar.open(fileobj=archive, mode="w:gz") as t:
+        for name, body in [("r-c/a/b.wav", b"recording"), ("r-c/unwanted.wav", b"not asked for"),
+                           ("../escape.wav", b"climbing out")]:
+            info = tar.TarInfo(name)
+            info.size = len(body)
+            t.addfile(info, io.BytesIO(body))
+    whole = archive.getvalue()
+
+    class Body(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    asked = []
+
+    def urlopen(req, timeout=None):
+        asked.append(req.full_url)
+        if "codeload" in req.full_url:
+            return Body(whole)
+        raise http_error(503, {"X-Note": "Backend.max_conn reached"})
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    said = []
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=said.append)
+    assert f.get("a/b.wav").read_bytes() == b"recording"
+    # Six attempts at the file itself first, and only then one request for the repository.
+    assert len([u for u in asked if "raw.githubusercontent" in u]) == 6
+    assert [u for u in asked if "codeload" in u] == ["https://codeload.github.com/o/r/tar.gz/c"]
+    assert any("whole repository" in m for m in said)
+    # A second refused file does not fetch the repository again.
+    (tmp_path / "a" / "b.wav").unlink()
+    f.get("a/b.wav")
+    assert len([u for u in asked if "codeload" in u]) == 1
+    # Only the file asked for is kept beside the cache, and nothing climbed out of the archive.
+    assert not (tmp_path / "unwanted.wav").exists()
+    assert not (tmp_path.parent / "escape.wav").exists()
+
+
+def test_a_whole_repository_that_has_not_got_the_file_still_fails(tmp_path, monkeypatch):
+    import io
+    import tarfile as tar
+
+    archive = io.BytesIO()
+    with tar.open(fileobj=archive, mode="w:gz") as t:
+        info = tar.TarInfo("r-c/something/else.wav")
+        info.size = 4
+        t.addfile(info, io.BytesIO(b"nope"))
+    whole = archive.getvalue()
+
+    class Body(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        if "codeload" in req.full_url:
+            return Body(whole)
+        raise http_error(503)
+
+    monkeypatch.setattr(lib.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(lib.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lib, "hold_everyone_back", lambda s: None)
+    monkeypatch.setattr(lib, "wait_for_quiet", lambda: None)
+    f = lib.Fetcher(lib.Entry(id="x", name="X", roles=("drums",), repo="o/r", commit="c", sfz="x.sfz", license="CC0", credit="nobody", homepage=""), tmp_path, log=lambda m: None)
+    with pytest.raises(RuntimeError, match="could not download"):
+        f.get("a/b.wav")
+
+
 def test_a_missing_file_fails_at_once_without_waiting(tmp_path, monkeypatch):
     waited = []
     monkeypatch.setattr(lib.urllib.request, "urlopen", lambda req, timeout=None: (_ for _ in ()).throw(http_error(404)))

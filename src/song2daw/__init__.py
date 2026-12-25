@@ -1,3 +1,3 @@
 """song2daw: AI-generated song -> stems -> MIDI -> SoundCraft session that Claude can produce."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
